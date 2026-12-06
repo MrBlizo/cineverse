@@ -1,0 +1,240 @@
+mod db;
+mod library;
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+use tauri::{Manager, State};
+
+struct Db(Mutex<rusqlite::Connection>);
+
+type CmdResult<T> = Result<T, String>;
+
+impl Db {
+    fn with<T>(&self, f: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T>) -> CmdResult<T> {
+        let conn = self.0.lock().map_err(|_| {
+            "The database is locked after an earlier error. Restart Cineverse to reopen it.".to_string()
+        })?;
+        f(&conn).map_err(|e| format!("Database error: {e}. If this keeps happening, restart Cineverse."))
+    }
+}
+
+fn check_rating(rating: Option<f64>) -> CmdResult<()> {
+    match rating {
+        Some(r) if !(0.5..=5.0).contains(&r) || (r * 2.0).fract() != 0.0 => Err(format!(
+            "Rating {r} is not valid. Use half-star steps from 0.5 to 5."
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Saves the title's metadata (fresh from TMDB) and returns your progress on it.
+#[tauri::command]
+fn title_open(db: State<Db>, item: db::TitleInput) -> CmdResult<library::TitleState> {
+    db.with(|c| {
+        let id = db::upsert_title(c, &item)?;
+        library::title_state(c, id)
+    })
+}
+
+#[tauri::command]
+fn title_state(db: State<Db>, title_id: i64) -> CmdResult<library::TitleState> {
+    db.with(|c| library::title_state(c, title_id))
+}
+
+#[tauri::command]
+fn series_sync(db: State<Db>, title_id: i64, seasons: Vec<library::SeasonInput>) -> CmdResult<library::TitleState> {
+    db.with(|c| {
+        library::series_sync(c, title_id, &seasons)?;
+        library::title_state(c, title_id)
+    })
+}
+
+#[tauri::command]
+fn episode_set_watched(
+    db: State<Db>,
+    title_id: i64,
+    season: i64,
+    episode: i64,
+    watched: bool,
+) -> CmdResult<library::TitleState> {
+    let found = db.with(|c| library::episode_set_watched(c, title_id, season, episode, watched))?;
+    if !found {
+        return Err(format!(
+            "Season {season} episode {episode} isn't in the local episode list yet. Reopen the series so Cineverse can refresh it from TMDB."
+        ));
+    }
+    db.with(|c| library::title_state(c, title_id))
+}
+
+#[tauri::command]
+fn season_set_watched(db: State<Db>, title_id: i64, season: i64, watched: bool) -> CmdResult<library::TitleState> {
+    db.with(|c| {
+        library::season_set_watched(c, title_id, season, watched)?;
+        library::title_state(c, title_id)
+    })
+}
+
+#[tauri::command]
+fn episodes_mark_up_to(db: State<Db>, title_id: i64, season: i64, episode: i64) -> CmdResult<library::TitleState> {
+    db.with(|c| {
+        library::mark_up_to(c, title_id, season, episode)?;
+        library::title_state(c, title_id)
+    })
+}
+
+#[tauri::command]
+fn movie_log_watch(
+    db: State<Db>,
+    title_id: i64,
+    watched_on: String,
+    rating: Option<f64>,
+    note: Option<String>,
+) -> CmdResult<library::TitleState> {
+    check_rating(rating)?;
+    let valid_date = watched_on.len() == 10
+        && watched_on.chars().enumerate().all(|(i, ch)| if i == 4 || i == 7 { ch == '-' } else { ch.is_ascii_digit() });
+    if !valid_date {
+        return Err(format!("\"{watched_on}\" is not a date. Use the format YYYY-MM-DD."));
+    }
+    db.with(|c| {
+        library::movie_log_watch(c, title_id, &watched_on, rating, note.as_deref())?;
+        library::title_state(c, title_id)
+    })
+}
+
+#[tauri::command]
+fn log_delete(db: State<Db>, log_id: i64) -> CmdResult<Option<library::TitleState>> {
+    db.with(|c| match library::log_delete(c, log_id)? {
+        Some(title_id) => library::title_state(c, title_id).map(Some),
+        None => Ok(None),
+    })
+}
+
+#[tauri::command]
+fn entry_save(
+    db: State<Db>,
+    title_id: i64,
+    status: String,
+    rating: Option<f64>,
+    notes: Option<String>,
+) -> CmdResult<library::TitleState> {
+    if !library::STATUSES.contains(&status.as_str()) {
+        return Err(format!("Unknown status \"{status}\". Use one of: {}.", library::STATUSES.join(", ")));
+    }
+    check_rating(rating)?;
+    db.with(|c| {
+        library::entry_save(c, title_id, &status, rating, notes.as_deref())?;
+        library::title_state(c, title_id)
+    })
+}
+
+#[tauri::command]
+fn library_list(db: State<Db>) -> CmdResult<Vec<library::LibraryItem>> {
+    db.with(library::library_list)
+}
+
+#[tauri::command]
+fn diary_list(db: State<Db>, limit: Option<i64>) -> CmdResult<Vec<library::DiaryRow>> {
+    db.with(|c| library::diary(c, limit.unwrap_or(500).clamp(1, 5000)))
+}
+
+const ALLOWED_OUTCOMES: [&str; 3] = ["accepted", "skipped", "watched"];
+
+#[tauri::command]
+fn get_settings(db: State<Db>) -> CmdResult<HashMap<String, String>> {
+    db.with(db::get_settings)
+}
+
+#[tauri::command]
+fn set_setting(db: State<Db>, key: String, value: String) -> CmdResult<()> {
+    db.with(|c| db::set_setting(c, &key, &value))
+}
+
+#[tauri::command]
+fn watchlist_list(db: State<Db>) -> CmdResult<Vec<db::WatchItem>> {
+    db.with(db::watchlist_list)
+}
+
+#[tauri::command]
+fn watchlist_add(db: State<Db>, item: db::TitleInput) -> CmdResult<i64> {
+    if item.media_type != "movie" && item.media_type != "tv" {
+        return Err(format!(
+            "Cannot add \"{}\": media type \"{}\" is not supported. Only movies and series can be added.",
+            item.title, item.media_type
+        ));
+    }
+    db.with(|c| db::watchlist_add(c, &item))
+}
+
+#[tauri::command]
+fn watchlist_remove(db: State<Db>, title_id: i64) -> CmdResult<()> {
+    db.with(|c| db::watchlist_remove(c, title_id))
+}
+
+#[tauri::command]
+fn watchlist_set_priority(db: State<Db>, title_id: i64, priority: bool) -> CmdResult<()> {
+    db.with(|c| db::watchlist_set_priority(c, title_id, priority))
+}
+
+#[tauri::command]
+fn pick_record(db: State<Db>, title_id: i64, outcome: String) -> CmdResult<()> {
+    if !ALLOWED_OUTCOMES.contains(&outcome.as_str()) {
+        return Err(format!(
+            "Unknown pick outcome \"{outcome}\". Use one of: {}.",
+            ALLOWED_OUTCOMES.join(", ")
+        ));
+    }
+    db.with(|c| {
+        if db::title_exists(c, title_id)? {
+            db::pick_record(c, title_id, &outcome)
+        } else {
+            Ok(())
+        }
+    })
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
+        .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir).map_err(|e| {
+                format!(
+                    "Could not create the data folder {}: {e}. Check that your user account can write there.",
+                    dir.display()
+                )
+            })?;
+            let path = dir.join("cineverse.db");
+            let conn = db::open(&path).map_err(|e| {
+                format!(
+                    "Could not open the library database at {}: {e}. Close other copies of Cineverse and try again.",
+                    path.display()
+                )
+            })?;
+            app.manage(Db(Mutex::new(conn)));
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            get_settings,
+            set_setting,
+            watchlist_list,
+            watchlist_add,
+            watchlist_remove,
+            watchlist_set_priority,
+            pick_record,
+            title_open,
+            title_state,
+            series_sync,
+            episode_set_watched,
+            season_set_watched,
+            episodes_mark_up_to,
+            movie_log_watch,
+            log_delete,
+            entry_save,
+            library_list,
+            diary_list
+        ])
+        .run(tauri::generate_context!())
+        .expect("Cineverse failed to start. Run `npm run tauri dev` from a terminal to see the full error.");
+}

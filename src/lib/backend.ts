@@ -1,0 +1,55 @@
+/**
+ * Bridge to the Rust backend (SQLite). When the UI runs in a plain browser
+ * (`npm run dev` without Tauri), `previewStore` stands in so the screens stay
+ * usable for design work. The app itself always uses the Rust side.
+ */
+import { invoke } from "@tauri-apps/api/core";
+import { previewBackend } from "./previewStore";
+import type { DiaryRow, LibraryItem, SeasonInput, Status, TitleInput, TitleState, WatchItem } from "./types";
+
+export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export interface Backend {
+  getSettings(): Promise<Record<string, string>>;
+  setSetting(key: string, value: string): Promise<void>;
+  watchlistList(): Promise<WatchItem[]>;
+  watchlistAdd(item: TitleInput): Promise<number>;
+  watchlistRemove(titleId: number): Promise<void>;
+  watchlistSetPriority(titleId: number, priority: boolean): Promise<void>;
+  pickRecord(titleId: number, outcome: "accepted" | "skipped" | "watched"): Promise<void>;
+  titleOpen(item: TitleInput): Promise<TitleState>;
+  titleState(titleId: number): Promise<TitleState>;
+  seriesSync(titleId: number, seasons: SeasonInput[]): Promise<TitleState>;
+  episodeSetWatched(titleId: number, season: number, episode: number, watched: boolean): Promise<TitleState>;
+  seasonSetWatched(titleId: number, season: number, watched: boolean): Promise<TitleState>;
+  episodesMarkUpTo(titleId: number, season: number, episode: number): Promise<TitleState>;
+  movieLogWatch(titleId: number, watchedOn: string, rating: number | null, note: string | null): Promise<TitleState>;
+  logDelete(logId: number): Promise<TitleState | null>;
+  entrySave(titleId: number, status: Status, rating: number | null, notes: string | null): Promise<TitleState>;
+  libraryList(): Promise<LibraryItem[]>;
+  diaryList(limit?: number): Promise<DiaryRow[]>;
+}
+
+const tauriBackend: Backend = {
+  getSettings: () => invoke("get_settings"),
+  setSetting: (key, value) => invoke("set_setting", { key, value }),
+  watchlistList: () => invoke("watchlist_list"),
+  watchlistAdd: (item) => invoke("watchlist_add", { item }),
+  watchlistRemove: (titleId) => invoke("watchlist_remove", { titleId }),
+  watchlistSetPriority: (titleId, priority) => invoke("watchlist_set_priority", { titleId, priority }),
+  pickRecord: (titleId, outcome) => invoke("pick_record", { titleId, outcome }),
+  titleOpen: (item) => invoke("title_open", { item }),
+  titleState: (titleId) => invoke("title_state", { titleId }),
+  seriesSync: (titleId, seasons) => invoke("series_sync", { titleId, seasons }),
+  episodeSetWatched: (titleId, season, episode, watched) =>
+    invoke("episode_set_watched", { titleId, season, episode, watched }),
+  seasonSetWatched: (titleId, season, watched) => invoke("season_set_watched", { titleId, season, watched }),
+  episodesMarkUpTo: (titleId, season, episode) => invoke("episodes_mark_up_to", { titleId, season, episode }),
+  movieLogWatch: (titleId, watchedOn, rating, note) => invoke("movie_log_watch", { titleId, watchedOn, rating, note }),
+  logDelete: (logId) => invoke("log_delete", { logId }),
+  entrySave: (titleId, status, rating, notes) => invoke("entry_save", { titleId, status, rating, notes }),
+  libraryList: () => invoke("library_list"),
+  diaryList: (limit) => invoke("diary_list", { limit: limit ?? null }),
+};
+
+export const backend: Backend = isTauri ? tauriBackend : previewBackend;

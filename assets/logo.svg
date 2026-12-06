@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="tile" x1="0.1" y1="0" x2="0.9" y2="1">
+      <stop offset="0" stop-color="#1a1d5c"/>
+      <stop offset="0.55" stop-color="#2b1263"/>
+      <stop offset="1" stop-color="#4a0f4f"/>
+    </linearGradient>
+    <radialGradient id="nebula" cx="0.72" cy="0.22" r="0.6">
+      <stop offset="0" stop-color="#ff7a8a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#ff7a8a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="nebula2" cx="0.2" cy="0.85" r="0.55">
+      <stop offset="0" stop-color="#4fc3ff" stop-opacity="0.4"/>
+      <stop offset="1" stop-color="#4fc3ff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="planet" cx="0.36" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#ffd9c2"/>
+      <stop offset="0.28" stop-color="#ff8f8f"/>
+      <stop offset="0.62" stop-color="#b14dff"/>
+      <stop offset="1" stop-color="#4a2bd6"/>
+    </radialGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6fe3ff"/>
+      <stop offset="0.5" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#ff9ad5"/>
+    </linearGradient>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.34"/>
+      <stop offset="0.7" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.85"/>
+      <stop offset="0.4" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="0.7" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.45"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="18"/>
+    </filter>
+    <clipPath id="tileClip"><rect x="48" y="48" width="928" height="928" rx="232"/></clipPath>
+    <clipPath id="frontHalf"><rect x="0" y="512" width="1024" height="512"/></clipPath>
+  </defs>
+
+  <!-- tile -->
+  <g clip-path="url(#tileClip)">
+    <rect x="48" y="48" width="928" height="928" fill="url(#tile)"/>
+    <rect x="48" y="48" width="928" height="928" fill="url(#nebula)"/>
+    <rect x="48" y="48" width="928" height="928" fill="url(#nebula2)"/>
+    <g fill="#ffffff">
+      <circle cx="210" cy="230" r="5" opacity="0.8"/>
+      <circle cx="300" cy="150" r="3" opacity="0.6"/>
+      <circle cx="820" cy="760" r="4" opacity="0.7"/>
+      <circle cx="770" cy="200" r="3" opacity="0.5"/>
+      <circle cx="170" cy="640" r="3" opacity="0.5"/>
+      <circle cx="860" cy="420" r="5" opacity="0.75"/>
+      <circle cx="330" cy="860" r="3" opacity="0.55"/>
+    </g>
+
+    <g transform="rotate(-18 512 512)">
+      <!-- ring, back half (behind planet) -->
+      <ellipse cx="512" cy="512" rx="380" ry="112" fill="none" stroke="url(#ring)" stroke-width="30" opacity="0.55"/>
+      <!-- planet glow + planet -->
+      <circle cx="512" cy="512" r="236" fill="#b14dff" opacity="0.55" filter="url(#glow)"/>
+    </g>
+    <circle cx="512" cy="512" r="226" fill="url(#planet)"/>
+    <!-- play mark cut into the planet -->
+    <path d="M462 404 L462 620 L640 512 Z" fill="#ffffff" stroke="#ffffff" stroke-width="22" stroke-linejoin="round" opacity="0.96"/>
+    <!-- planet terminator shading -->
+    <circle cx="512" cy="512" r="226" fill="none" stroke="#1b0a52" stroke-opacity="0.25" stroke-width="24"/>
+    <g transform="rotate(-18 512 512)">
+      <!-- ring, front half (over planet) -->
+      <ellipse cx="512" cy="512" rx="380" ry="112" fill="none" stroke="url(#ring)" stroke-width="30" clip-path="url(#frontHalf)"/>
+    </g>
+    <!-- glass gloss -->
+    <path d="M48 48 H976 V420 C760 360 300 360 48 470 Z" fill="url(#gloss)"/>
+  </g>
+  <rect x="50" y="50" width="924" height="924" rx="230" fill="none" stroke="url(#rim)" stroke-width="5"/>
+</svg>

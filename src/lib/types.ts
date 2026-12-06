@@ -1,0 +1,217 @@
+export type MediaType = "movie" | "tv";
+
+/** A movie or series as returned by TMDB lists and search. */
+export interface TmdbItem {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  year: number | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  overview: string;
+  genreIds: number[];
+  voteAverage: number | null;
+}
+
+/** Data saved when a title is added to the library. */
+export interface TitleInput {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  year: number | null;
+  runtime: number | null;
+  genres: string[];
+  posterPath: string | null;
+  backdropPath: string | null;
+  overview: string | null;
+  voteAverage?: number | null;
+  showStatus?: string | null;
+}
+
+/** Enough to open a title's detail sheet. */
+export interface TitleRef {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  year: number | null;
+  posterPath: string | null;
+  backdropPath: string | null;
+  overview?: string | null;
+}
+
+export interface SeasonSummary {
+  seasonNumber: number;
+  name: string;
+  episodeCount: number;
+  airDate: string | null;
+  posterPath: string | null;
+}
+
+export interface CastMember {
+  name: string;
+  character: string;
+  profilePath: string | null;
+}
+
+/** Full TMDB details for the detail sheet. */
+export interface TitleDetails extends TitleInput {
+  tagline: string;
+  seasons: SeasonSummary[];
+  cast: CastMember[];
+  /** Directors (movies) or creators (series). */
+  makers: string[];
+  numberOfEpisodes: number | null;
+}
+
+export interface EpisodeInput {
+  episodeNumber: number;
+  name: string | null;
+  airDate: string | null;
+  runtime: number | null;
+}
+
+export interface SeasonInput {
+  seasonNumber: number;
+  name: string | null;
+  episodeCount: number | null;
+  airDate: string | null;
+  posterPath: string | null;
+  episodes: EpisodeInput[];
+}
+
+export type Status = "planned" | "watching" | "completed" | "on_hold" | "dropped";
+
+export const STATUS_LABEL: Record<Status, string> = {
+  planned: "Plan to watch",
+  watching: "Watching",
+  completed: "Completed",
+  on_hold: "On hold",
+  dropped: "Dropped",
+};
+
+export interface EntryState {
+  status: Status;
+  onWatchlist: boolean;
+  priority: boolean;
+  rating: number | null;
+  notes: string | null;
+  addedAt: string;
+}
+
+export interface EpisodeRow {
+  episodeNumber: number;
+  name: string | null;
+  airDate: string | null;
+  runtime: number | null;
+  aired: boolean;
+  watchCount: number;
+  lastWatchedAt: string | null;
+}
+
+export interface SeasonRow {
+  seasonNumber: number;
+  name: string | null;
+  episodeCount: number | null;
+  airDate: string | null;
+  posterPath: string | null;
+  episodes: EpisodeRow[];
+}
+
+export interface NextEpisode {
+  seasonNumber: number;
+  episodeNumber: number;
+  name: string | null;
+  airDate: string | null;
+  aired: boolean;
+}
+
+export interface LogRow {
+  id: number;
+  watchedOn: string;
+  rating: number | null;
+  note: string | null;
+  isRewatch: boolean;
+}
+
+export interface TitleState {
+  titleId: number;
+  entry: EntryState | null;
+  seasons: SeasonRow[];
+  log: LogRow[];
+  nextEpisode: NextEpisode | null;
+  watchedEpisodes: number;
+  airedEpisodes: number;
+}
+
+export interface LibraryItem {
+  id: number;
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  year: number | null;
+  runtime: number | null;
+  genres: string[];
+  posterPath: string | null;
+  backdropPath: string | null;
+  status: Status;
+  rating: number | null;
+  watchCount: number;
+  watchedEpisodes: number;
+  airedEpisodes: number;
+  watchedMinutes: number;
+  nextEpisode: NextEpisode | null;
+  lastActivity: string;
+}
+
+export interface DiaryRow {
+  kind: "movie" | "episodes";
+  logId: number | null;
+  titleId: number;
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  posterPath: string | null;
+  day: string;
+  rating: number | null;
+  note: string | null;
+  isRewatch: boolean;
+  episodeCount: number;
+  firstEpisode: string | null;
+  lastEpisode: string | null;
+}
+
+export const episodeCode = (s: number, e: number) => `S${String(s).padStart(2, "0")}E${String(e).padStart(2, "0")}`;
+
+/** A watchlist row from the local database. */
+export interface WatchItem extends TitleInput {
+  id: number;
+  priority: boolean;
+  /** SQLite UTC timestamp, "YYYY-MM-DD HH:MM:SS". */
+  addedAt: string;
+  lastSkippedAt: string | null;
+}
+
+export type ThemeSetting = "dark" | "light" | "system";
+export type PickMode = "fair" | "pure";
+
+export interface Settings {
+  tmdbKey: string;
+  region: string;
+  language: string;
+  theme: ThemeSetting;
+  reduceTransparency: boolean;
+  refraction: boolean;
+  pickMode: PickMode;
+  cooldownDays: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  tmdbKey: "",
+  region: "CH",
+  language: "en-US",
+  theme: "dark",
+  reduceTransparency: false,
+  refraction: true,
+  pickMode: "fair",
+  cooldownDays: 14,
+};

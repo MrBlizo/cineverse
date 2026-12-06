@@ -1,0 +1,160 @@
+/* ───────────── Liquid glass (refracting) ─────────────
+   Layers inside .liquid-glass, back to front:
+   .lg-refract  backdrop refraction + frost
+   .lg-tint     colour wash
+   .lg-shine    specular rim and inner glow
+   .lg-content  the actual content                                    */
+
+.liquid-glass {
+  position: relative;
+  border-radius: var(--lg-radius, 28px);
+  box-shadow: var(--glass-shadow);
+  color: var(--text);
+  transition: transform 0.45s var(--spring), box-shadow 0.3s var(--ease);
+}
+
+.lg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.lg-refract,
+.lg-tint,
+.lg-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Fallback when refraction is off or unsupported: classic frosted glass. */
+.lg-refract {
+  z-index: 0;
+  -webkit-backdrop-filter: blur(22px) saturate(1.7);
+  backdrop-filter: blur(22px) saturate(1.7);
+}
+
+.lg-tint {
+  z-index: 1;
+  background: var(--glass-tint);
+}
+.lg-tint-clear > .lg-tint {
+  background: rgba(255, 255, 255, 0.02);
+}
+.lg-tint-frosted > .lg-tint {
+  background: var(--glass-frosted);
+}
+.lg-tint-strong > .lg-tint {
+  background: var(--glass-strong);
+}
+.lg-tint-accent > .lg-tint {
+  background: var(--glass-tint-accent);
+}
+
+.lg-shine {
+  z-index: 2;
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-rim-hi),
+    inset 0 -1px 0 0 var(--glass-rim-lo),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 10px 14px 26px -18px var(--glass-inner-glow),
+    inset -10px -14px 26px -20px rgba(255, 255, 255, 0.08);
+}
+
+/* Gradient rim: bright top-left and bottom-right, like light catching the edge. */
+.lg-shine::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.75) 0%,
+    rgba(255, 255, 255, 0.08) 32%,
+    rgba(255, 255, 255, 0) 55%,
+    rgba(255, 255, 255, 0.36) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.lg-content {
+  position: relative;
+  z-index: 3;
+  display: block;
+  border-radius: inherit;
+}
+
+.lg-interactive {
+  cursor: pointer;
+}
+.lg-interactive:hover {
+  transform: translateY(-1px) scale(1.02);
+}
+.lg-interactive:active {
+  transform: scale(0.95, 0.93);
+  transition-duration: 0.12s;
+}
+.lg-interactive:disabled {
+  cursor: default;
+  opacity: 0.55;
+  transform: none;
+}
+
+button.liquid-glass {
+  border: 0;
+  background: none;
+  font: inherit;
+  padding: 0;
+}
+
+/* ───────────── Frosted glass (cheap) ───────────── */
+
+.glass {
+  position: relative;
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: blur(24px) saturate(1.7);
+  backdrop-filter: blur(24px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 0 0 var(--glass-rim-hi),
+    inset 0 0 0 1px var(--glass-rim-lo),
+    0 10px 30px -16px rgba(0, 0, 0, 0.5);
+  border: 0;
+  color: var(--text);
+}
+
+/* ───────────── Reduce transparency ───────────── */
+
+.reduce-transparency .glass,
+.reduce-transparency .lg-refract {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.reduce-transparency .glass,
+.reduce-transparency .lg-tint {
+  background: var(--glass-solid);
+}
+.reduce-transparency .lg-tint-accent > .lg-tint {
+  background: var(--accent-grad);
+}
+.reduce-transparency .lg-tint-clear > .lg-tint {
+  background: transparent;
+}
+.reduce-transparency .ambient-img,
+.reduce-transparency .blob {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

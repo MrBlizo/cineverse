@@ -1,0 +1,131 @@
+<p align="center"><img src="docs/wordmark.png" alt="Cineverse" width="560"></p>
+
+# Cineverse
+
+A Windows desktop app for tracking the movies and series you watch, with a watchlist and a **Pick for me** button, built with a Liquid Glass interface.
+
+Stack: Tauri 2 (Rust) · React 19 + TypeScript · Vite · SQLite (bundled through `rusqlite`) · TMDB API.
+
+---
+
+## 1. One-time setup on Windows
+
+| Tool | How to check | How to get it |
+|---|---|---|
+| Node.js 20 or newer | `node -v` | https://nodejs.org (LTS) |
+| Rust 1.92 or newer | `rustc --version` | `rustup update` (or https://rustup.rs) |
+| MSVC C++ build tools | Visual Studio Installer, "Desktop development with C++" | You already have Visual Studio |
+| WebView2 | Preinstalled on Windows 11 | none needed |
+
+## 2. Run it
+
+Run these from this folder (`Desktop\ai\cineverse`):
+
+```powershell
+npm install
+npm run tauri dev
+```
+
+The first `tauri dev` compiles about 450 Rust crates, which takes 3 to 6 minutes. After that it starts in seconds.
+
+Once the window opens, go to **Settings**, paste your TMDB key and click **Save & test**. To get the key, open themoviedb.org → Settings → API and request a free Developer key. Cineverse accepts either the *API Key* or the *API Read Access Token*.
+
+## 3. Build an installer
+
+```powershell
+npm run tauri build
+```
+
+The installer is written to `src-tauri\target\release\bundle\nsis\Cineverse_0.1.0_x64-setup.exe`.
+
+## 4. Preview the design in a browser (no Rust needed)
+
+```powershell
+npm run dev
+```
+
+Then open http://localhost:1420/?demo=1.
+
+`?demo=1` loads invented sample titles with generated artwork, so you can review the design without a key. The sample data only works in the browser preview. The real app never shows it.
+
+---
+
+## Where your data lives
+
+- **Library database:** `%APPDATA%\com.mrblizo.cineverse\cineverse.db` (SQLite).
+- **TMDB key:** stored in that database's `settings` table, as plain text on your own machine. It is never written into the source code.
+
+## Project layout
+
+```
+cineverse/
+├─ assets/logo.svg          master logo (all icons are rendered from it)
+├─ src/                      React UI
+│  ├─ glass/                 Liquid Glass kit
+│  │  ├─ displacement.ts     builds the refraction map
+│  │  └─ LiquidGlass.tsx     refracting surface component
+│  ├─ components/            TitleBar, TabBar, TitleSheet, PickForMe, SearchOverlay, StarRating…
+│  ├─ screens/               Home, Library, Watchlist, Settings, ComingSoon
+│  ├─ lib/                   tmdb.ts, picker.ts, backend.ts, previewStore.ts, demo.ts, types.ts
+│  ├─ state/AppContext.tsx   app state, theme, watchlist actions
+│  └─ styles/                tokens.css, glass.css, app.css
+└─ src-tauri/                Rust backend
+   ├─ src/db.rs              schema migrations, watchlist, settings
+   ├─ src/library.rs         episodes, diary, library, status rules (with unit tests)
+   ├─ src/lib.rs             Tauri commands
+   ├─ tauri.conf.json        window: no native frame, transparent, Mica
+   └─ capabilities/          what the UI is allowed to do
+```
+
+## How the Liquid Glass works
+
+- **Window:** has no native frame, is transparent, and uses the Windows 11 **Mica** backdrop. The app theme also switches Mica between light and dark.
+- **Ambient layer:** a heavily blurred copy of the featured artwork sits behind everything, so colours shift with what you're looking at.
+- **`LiquidGlass` (refracting glass):** used only for the tab bar, the Pick button, the hero card, the search panel, the Pick modal and the reel lens.
+  - A displacement map is generated in a canvas, sized to each surface.
+  - That map is applied as an SVG `feDisplacementMap` inside `backdrop-filter`, so the rim bends whatever is behind it.
+  - This works in WebView2 because WebView2 is Chromium.
+- **`.glass` (frosted glass):** the cheaper version, used everywhere else. Posters never use backdrop filters, so long grids stay smooth.
+- **Settings toggles:**
+  - **Liquid refraction:** turn it off on slow laptops.
+  - **Reduce transparency:** switches to solid surfaces.
+
+## Pick for me
+
+There are two modes:
+
+- **Fair (default):**
+  - Titles weigh more the longer they sit on the watchlist: weight = 1 + √(months), capped at one year.
+  - Starred titles count double.
+  - Titles you re-rolled away in the last N days sit out. N is set in Settings and defaults to 14.
+- **Pure:** every title has the same chance.
+
+You can also filter by type, maximum runtime (episode length for series) and genre. Every pick is logged in `pick_history`.
+
+## Status: Phase 2 of 6
+
+- [x] **Phase 1:** Tauri app, Liquid Glass kit, TMDB trending and search, watchlist, Pick for me, settings
+- [x] **Phase 2:** library and tracking
+  - Title sheet: open any poster, search result or pick to see details, cast, your rating (half stars), status and notes
+  - Movies: **Mark watched** logs a viewing to the diary with date, rating and note; later viewings count as rewatches
+  - Series: every season and episode from TMDB, tick episodes, a whole season, or **Up to here**; Up Next; unaired episodes show their air date
+  - Status follows your progress: starting a series moves it to Watching and off the watchlist; finishing every episode of an ended series marks it Completed
+  - **Library** tab: everything you've watched, filter by status and type, sort by activity, rating or title, progress bars on series
+  - **Diary** view: every movie viewing and every day's episodes, grouped by month
+  - **Continue watching** row on Home with a one-click "watched next episode" button
+- [ ] Phase 3: trailers, where to watch, similar titles
+- [ ] Phase 4: Stats and Year in Review
+- [ ] Phase 5: IMDb and Letterboxd import, backup, OneDrive and Google Drive sync, new-episode alerts
+- [ ] Phase 6: polish and installer
+
+Updating from 0.1: the database upgrades itself on first start (schema version 2). Your watchlist and settings are kept.
+
+## Logo
+
+`assets/logo.svg` is the master: a planet with an orbit ring and a play mark, on a glass tile. The Windows icons in `src-tauri/icons/` and `public/favicon.png` are rendered from it; to regenerate them after editing the SVG, export a 1024×1024 PNG and run `npx tauri icon that-file.png`.
+
+## TMDB attribution
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. The notice is on the About section in Settings.
+
+The app is for personal, local use only.
