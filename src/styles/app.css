@@ -2525,3 +2525,144 @@ kbd {
   margin: 0;
   line-height: 1.5;
 }
+
+/* ───────────── Phase 6: updates, shortcuts, crash panel ───────────── */
+
+.update-card {
+  position: absolute;
+  top: calc(var(--titlebar-h) + 10px);
+  right: 22px;
+  z-index: 40; /* above the dock, below dialogs (50) */
+  width: min(440px, calc(100vw - 44px));
+  animation: pop-in 0.5s var(--spring) both;
+}
+.update-card > .lg-content {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 14px 16px;
+}
+.update-icon {
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 14px;
+  color: #fff;
+  background: var(--accent-grad);
+}
+.update-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.update-text > span {
+  color: var(--text-2);
+  font-size: 12.5px;
+}
+.update-actions {
+  grid-column: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+.update-bar {
+  height: 5px;
+  margin-top: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--hairline);
+}
+.update-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent-grad);
+  transition: width 0.3s ease;
+}
+.update-bar > i.indeterminate {
+  animation: update-slide 1.3s ease-in-out infinite;
+}
+@keyframes update-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+.shortcuts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.shortcuts li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--hairline);
+  font-size: 13.5px;
+}
+.shortcuts .keys {
+  display: inline-flex;
+  gap: 5px;
+}
+kbd {
+  min-width: 26px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--hairline);
+  border-bottom-width: 2px;
+  background: var(--glass-strong);
+  font: 600 12px/1.4 inherit;
+  text-align: center;
+}
+
+.crash {
+  max-width: 560px;
+  margin: 80px auto;
+  padding: 22px 24px;
+  border-radius: 22px;
+}
+.crash.floating {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 70;
+  margin: 0;
+  width: min(560px, calc(100vw - 48px));
+  transform: translate(-50%, -50%);
+}
+.crash p {
+  color: var(--text-2);
+  font-size: 13.5px;
+}
+.crash code {
+  display: block;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--hairline);
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  font-size: 12px;
+  word-break: break-word;
+}
+.crash-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-card,
+  .update-bar > i.indeterminate {
+    animation: none;
+  }
+}

@@ -40,11 +40,21 @@ Once the window opens, go to **Settings**, paste your TMDB key and click **Save 
 npm.cmd run tauri build
 ```
 
+Local builds also produce signed update files, so they need the update key from step 4 in the environment (`$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw "$HOME\.tauri\cineverse.key"` and `$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). `tauri dev` doesn't need it.
+
 The installer is written to `src-tauri\target\release\bundle\nsis\Cineverse_<version>_x64-setup.exe`.
 
 The installer isn't code-signed, so SmartScreen may say "Windows protected your PC" the first time: **More info → Run anyway**. Installed and `tauri dev` builds share the same data folder, so your library is the same in both.
 
-## 4. Preview the design in a browser (no Rust needed)
+## 4. Updates
+
+From 0.6.0 on, the installed app updates itself. Once a day at start-up it reads `latest.json` from the newest GitHub Release; when there's a newer version it shows **Install & restart** (also in Settings → Updates). The download is checked against the public key in `src-tauri/tauri.conf.json` before it runs, so only builds signed with the matching private key can install. It backs up to your cloud folder first if you set one.
+
+To publish an update: bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, merge, then create a Release with a new tag `vX.Y.Z`. The workflow signs the installer and uploads `latest.json`.
+
+The private key (`$HOME\.tauri\cineverse.key`) and its password live only on your PC and in the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a copy: without it, installed copies can't verify new versions and you'd have to reinstall by hand once with a new key.
+
+## 5. Preview the design in a browser (no Rust needed)
 
 ```powershell
 npm run dev
@@ -108,7 +118,7 @@ There are two modes:
 
 You can also filter by type, maximum runtime (episode length for series) and genre. Every pick is logged in `pick_history`.
 
-## Status: Phase 5 of 6
+## Status: all 6 phases done
 
 - [x] **Phase 1:** Tauri app, Liquid Glass kit, TMDB trending and search, watchlist, Pick for me, settings
 - [x] **Phase 2:** library and tracking
@@ -135,9 +145,16 @@ You can also filter by type, maximum runtime (episode length for series) and gen
   - **Backup & cloud sync** (Settings): pick a folder inside OneDrive / Google Drive / Dropbox; Cineverse writes a full copy of the library there every day and keeps the newest 5/10/30. *Restore latest* on another PC brings the library over. Manual *Save a backup…* / *Restore…* too; a safety copy is made before every restore. This is backup-based sync: use one PC at a time and restore when you switch (no two-way merge)
   - **New episode alerts**: every 6 hours while open, Cineverse refreshes the latest seasons of the series you follow and shows a Windows notification for new episodes you haven't seen
   - **Coming up** row on Home: the next episode of each followed series with its air date
-- [ ] Phase 6: polish (auto-update, code signing)
+- [x] **Phase 6:** polish
+  - **Automatic updates** with signed releases (see *Updates* above); Settings → Updates shows your version, the last check and *Check now*
+  - **One window only**: opening Cineverse again focuses the open window instead of starting a second copy on the same database
+  - Window size, position and maximized state are remembered
+  - **Keyboard shortcuts**: Ctrl+K search, Ctrl+P Pick for me, Ctrl+1–5 tabs, Ctrl+, Settings, Esc closes (list in Settings)
+  - A crash in one screen or sheet shows a message with *Try again* instead of a blank window
+  - No browser right-click menu outside text fields
+  - Code signing: not done on purpose. A Windows code-signing certificate costs money and Microsoft's Artifact Signing is only open to individuals in the US and Canada, so the SmartScreen prompt stays
 
-Updating: the database upgrades itself on first start (now schema version 3). After pulling a new version for `tauri dev`, run `npm.cmd install` once (new packages). Your library, watchlist and settings are kept.
+Updating: the database upgrades itself on first start (schema version 3). After pulling a new version for `tauri dev`, run `npm.cmd install` once (new packages). Your library, watchlist and settings are kept.
 
 ### Your own lists
 
@@ -151,4 +168,4 @@ Updating: the database upgrades itself on first start (now schema version 3). Af
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. The notice is on the About section in Settings.
 
-The app is for personal use. The code lives in a private GitHub repository (MrBlizo/cineverse); your library database and personal lists never leave your computer.
+The app is for personal use. The code is public on GitHub (MrBlizo/cineverse) so installed copies can download updates; your library database, TMDB key and personal lists stay on your computer and are never part of the repository.

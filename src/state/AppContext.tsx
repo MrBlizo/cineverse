@@ -3,7 +3,9 @@ import { backend, isTauri } from "../lib/backend";
 import { genreMap, toTitleInput, type GenreMap } from "../lib/tmdb";
 import { checkNewEpisodes, describe, localToday } from "../lib/alerts";
 import { importId } from "../lib/importer";
+import { DEMO } from "../lib/demo";
 import { notify } from "../lib/system";
+import { checkForUpdate, installUpdate, type UpdateInfo, type UpdateProgress } from "../lib/updates";
 import { DEFAULT_SETTINGS, type ImportFile, type LibraryItem, type Settings, type TitleRef, type TmdbItem, type WatchItem } from "../lib/types";
 
 export type Screen = "home" | "library" | "watchlist" | "stats" | "settings";
@@ -39,6 +41,13 @@ interface AppState {
   episodeCheck: { running: boolean; done: number; total: number };
   /** Writes a backup into the cloud folder now. */
   backupNow(silent?: boolean): Promise<void>;
+  /** A newer version found by the update check (null when up to date or not checked). */
+  update: UpdateInfo | null;
+  updateStatus: { checking: boolean; progress: UpdateProgress | null; dismissed: boolean };
+  /** Checks for a new version; returns it, or null when up to date. */
+  checkUpdates(manual?: boolean): Promise<UpdateInfo | null>;
+  installUpdateNow(): Promise<void>;
+  dismissUpdate(): void;
   /** Year to open on the Stats screen (Year in Review banner). */
   statsYear: number | null;
   setStatsYear(year: number | null): void;
@@ -86,6 +95,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [statsYear, setStatsYear] = useState<number | null>(null);
   const [episodeCheck, setEpisodeCheck] = useState({ running: false, done: 0, total: 0 });
   const checking = useRef(false);
+  const [update, setUpdate] = useState<UpdateInfo | null>(null);
+  const [updateStatus, setUpdateStatus] = useState<AppState["updateStatus"]>({
+    checking: false,
+    progress: null,
+    dismissed: false,
+  });
   const [genres, setGenres] = useState<GenreMap>({});
   const [screen, setScreen] = useState<Screen>("home");
   const [ambient, setAmbient] = useState<string | null>(null);
@@ -288,6 +303,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [ready, settings.alerts, settings.tmdbKey, libraryLoaded]);
 
+  const checkUpdates = useCallback(
+    async (manual = false) => {
+      if (!isTauri) {
+        if (manual) toast("Updates are checked in the Cineverse app, not in the browser preview.");
+        return null;
+      }
+      setUpdateStatus((s) => ({ ...s, checking: true }));
+      try {
+        const found = await checkForUpdate();
+        updateSetting("updateLastCheck", new Date().toISOString());
+        setUpdate(found);
+        if (found) setUpdateStatus((s) => ({ ...s, dismissed: false }));
+        if (manual && !found) toast("Cineverse is up to date");
+        return found;
+      } catch (e) {
+        if (manual) toast(e instanceof Error ? e.message : String(e), "error");
+        return null;
+      } finally {
+        setUpdateStatus((s) => ({ ...s, checking: false }));
+      }
+    },
+    [updateSetting, toast],
+  );
+
+  const installUpdateNow = useCallback(async () => {
+    setUpdateStatus((s) => ({ ...s, progress: { phase: "download", done: 0, total: null } }));
+    try {
+      if (settings.backupDir) await backupRef.current(true);
+      await installUpdate((progress) => setUpdateStatus((s) => ({ ...s, progress })));
+    } catch (e) {
+      setUpdateStatus((s) => ({ ...s, progress: null }));
+      toast(
+        `${e instanceof Error ? e.message : String(e)} You can also download the installer from GitHub Releases.`,
+        "error",
+      );
+    }
+  }, [settings.backupDir, toast]);
+
+  // Browser preview only (?demo=1&update): show the update card with a fake version.
+  useEffect(() => {
+    if (DEMO && new URLSearchParams(location.search).has("update")) {
+      setUpdate({ version: "0.6.1", notes: "", date: null });
+    }
+  }, []);
+
+  const dismissUpdate = useCallback(() => setUpdateStatus((s) => ({ ...s, dismissed: true })), []);
+
+  const updateRef = useRef({ checkUpdates, last: settings.updateLastCheck });
+  updateRef.current = { checkUpdates, last: settings.updateLastCheck };
+  useEffect(() => {
+    if (!ready || !isTauri || !settings.autoUpdate) return;
+    const due = () => {
+      const last = Date.parse(updateRef.current.last);
+      if (!last || Date.now() - last > 20 * 3600_000) updateRef.current.checkUpdates(false);
+    };
+    const first = setTimeout(due, 8_000);
+    const every = setInterval(due, 3600_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [ready, settings.autoUpdate]);
+
   const pendingImport =
     bundledImport && !settings.importsDone.split(",").includes(importId(bundledImport)) ? bundledImport : null;
 
@@ -314,6 +392,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkEpisodes,
       episodeCheck,
       backupNow,
+      update,
+      updateStatus,
+      checkUpdates,
+      installUpdateNow,
+      dismissUpdate,
       statsYear,
       setStatsYear,
       genres,
@@ -350,6 +433,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       checkEpisodes,
       episodeCheck,
       backupNow,
+      update,
+      updateStatus,
+      checkUpdates,
+      installUpdateNow,
+      dismissUpdate,
       statsYear,
       genres,
       screen,

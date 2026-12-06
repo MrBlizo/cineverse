@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Segmented, Toggle } from "../components/Segmented";
 import { refractionSupported } from "../glass/displacement";
@@ -10,6 +10,8 @@ import { REGIONS } from "../lib/regions";
 import { pickBackupFile, pickFolder, pickSavePath } from "../lib/system";
 import type { BackupInfo } from "../lib/types";
 import type { ImportAction } from "../lib/types";
+import { SHORTCUTS } from "../lib/shortcuts";
+import { currentVersion, describeProgress, RELEASES_URL, REPO_URL } from "../lib/updates";
 import { useApp } from "../state/AppContext";
 
 const languages = [
@@ -20,7 +22,28 @@ const languages = [
 ] as const;
 
 export function Settings() {
-  const { settings, updateSetting, openImport, pendingImport, toast, backupNow, checkEpisodes, episodeCheck, refreshAll } = useApp();
+  const {
+    settings,
+    updateSetting,
+    openImport,
+    pendingImport,
+    toast,
+    backupNow,
+    checkEpisodes,
+    episodeCheck,
+    refreshAll,
+    update,
+    updateStatus,
+    checkUpdates,
+    installUpdateNow,
+  } = useApp();
+  const [version, setVersion] = useState(__APP_VERSION__);
+  useEffect(() => {
+    currentVersion().then(setVersion, () => undefined);
+  }, []);
+  const lastUpdateCheck = settings.updateLastCheck
+    ? new Date(settings.updateLastCheck).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
+    : null;
   const [restoreCandidate, setRestoreCandidate] = useState<BackupInfo | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -403,9 +426,84 @@ export function Settings() {
         </div>
       </section>
 
+      <section className="card glass">
+        <h2>
+          <Icon name="download" size={18} /> Updates
+        </h2>
+        <div className="setting">
+          <div>
+            <b>Check for updates automatically</b>
+            <span>
+              Looks for a new version once a day when Cineverse starts. Updates are signed, so only builds published
+              from the Cineverse repository can install.
+            </span>
+          </div>
+          <Toggle
+            label="Check for updates automatically"
+            checked={settings.autoUpdate}
+            onChange={(v) => updateSetting("autoUpdate", v)}
+          />
+        </div>
+        <div className="setting">
+          <div>
+            <b>{update ? `Version ${update.version} is available` : `You have version ${version}`}</b>
+            <span>
+              {updateStatus.progress
+                ? describeProgress(updateStatus.progress)
+                : updateStatus.checking
+                  ? "Checking…"
+                  : update
+                    ? "Installing keeps your library and settings. Cineverse restarts by itself."
+                    : lastUpdateCheck
+                      ? `Last checked ${lastUpdateCheck}`
+                      : isTauri
+                        ? "Not checked yet"
+                        : "Updates are checked in the Cineverse app, not in the browser preview"}
+            </span>
+          </div>
+          <div className="row-actions">
+            <button className="btn glass" onClick={() => openExternal(RELEASES_URL)}>
+              Release notes
+            </button>
+            {update ? (
+              <button className="btn accent" onClick={installUpdateNow} disabled={!!updateStatus.progress}>
+                Install &amp; restart
+              </button>
+            ) : (
+              <button className="btn glass" onClick={() => checkUpdates(true)} disabled={updateStatus.checking || !isTauri}>
+                Check now
+              </button>
+            )}
+          </div>
+        </div>
+      </section>
+
+      <section className="card glass">
+        <h2>
+          <Icon name="keyboard" size={18} /> Keyboard shortcuts
+        </h2>
+        <ul className="shortcuts">
+          {SHORTCUTS.map((s) => (
+            <li key={s.action}>
+              <span>{s.action}</span>
+              <span className="keys">
+                {s.keys.map((k) => (
+                  <kbd key={k}>{k}</kbd>
+                ))}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
       <section className="card glass about">
         <h2>About</h2>
-        <p>Cineverse 0.5.0 · Phase 5</p>
+        <p>
+          Cineverse {version} ·{" "}
+          <button className="link" onClick={() => openExternal(REPO_URL)}>
+            GitHub
+          </button>
+        </p>
         <p className="muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
         <p className="muted">Streaming availability is provided by JustWatch.</p>
       </section>
