@@ -108,7 +108,7 @@ There are two modes:
 
 You can also filter by type, maximum runtime (episode length for series) and genre. Every pick is logged in `pick_history`.
 
-## Status: Phase 4 of 6
+## Status: Phase 5 of 6
 
 - [x] **Phase 1:** Tauri app, Liquid Glass kit, TMDB trending and search, watchlist, Pick for me, settings
 - [x] **Phase 2:** library and tracking
@@ -130,10 +130,14 @@ You can also filter by type, maximum runtime (episode length for series) and gen
   - **Year in Review**: pick a year for your streaks, busiest month and day, top genre, first watch of the year and titles new to you. In December, Home shows a banner for it
   - Episodes marked with *Up to here* or by the importer are stored as "seen earlier": they count in All time but don't flood your diary or a year's stats
   - Windows installer built on GitHub Actions
-- [ ] Phase 5: Letterboxd import, backup, OneDrive and Google Drive sync, new-episode alerts
+- [x] **Phase 5:** imports, backups, alerts
+  - **Letterboxd import**: diary.csv (dated viewings become diary entries, with rating and rewatch), reviews, ratings, watched and watchlist exports
+  - **Backup & cloud sync** (Settings): pick a folder inside OneDrive / Google Drive / Dropbox; Cineverse writes a full copy of the library there every day and keeps the newest 5/10/30. *Restore latest* on another PC brings the library over. Manual *Save a backup…* / *Restore…* too; a safety copy is made before every restore. This is backup-based sync: use one PC at a time and restore when you switch (no two-way merge)
+  - **New episode alerts**: every 6 hours while open, Cineverse refreshes the latest seasons of the series you follow and shows a Windows notification for new episodes you haven't seen
+  - **Coming up** row on Home: the next episode of each followed series with its air date
 - [ ] Phase 6: polish (auto-update, code signing)
 
-Updating: the database upgrades itself on first start (now schema version 3). Your library, watchlist and settings are kept.
+Updating: the database upgrades itself on first start (now schema version 3). After pulling a new version for `tauri dev`, run `npm.cmd install` once (new packages). Your library, watchlist and settings are kept.
 
 ### Your own lists
 

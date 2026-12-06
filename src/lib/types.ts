@@ -264,6 +264,8 @@ export interface ImportItem {
   /** Stars, 0.5–5. */
   rating?: number | null;
   note?: string | null;
+  /** YYYY-MM-DD: a dated viewing (Letterboxd diary); becomes a diary entry. */
+  watchedOn?: string | null;
   source: string;
 }
 
@@ -285,6 +287,23 @@ export interface Settings {
   cooldownDays: number;
   /** Comma-separated ids of import files already applied. */
   importsDone: string;
+  /** Folder for automatic backups (e.g. inside OneDrive or Google Drive). */
+  backupDir: string;
+  backupKeep: number;
+  /** ISO timestamp of the last automatic backup. */
+  lastBackupAt: string;
+  alerts: boolean;
+  /** YYYY-MM-DD: episodes that aired after this day are "new". */
+  alertsLastCheck: string;
+}
+
+export interface BackupInfo {
+  path: string;
+  fileName: string;
+  modified: number;
+  bytes: number;
+  titles: number;
+  schema: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -297,4 +316,9 @@ export const DEFAULT_SETTINGS: Settings = {
   pickMode: "fair",
   cooldownDays: 14,
   importsDone: "",
+  backupDir: "",
+  backupKeep: 10,
+  lastBackupAt: "",
+  alerts: true,
+  alertsLastCheck: "",
 };

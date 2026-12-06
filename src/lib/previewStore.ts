@@ -149,6 +149,10 @@ function upsert(s: PStore, item: TitleInput): PTitle {
   return t;
 }
 
+async function notInPreview(): Promise<never> {
+  throw new Error("Backups work in the Cineverse app, not in the browser preview.");
+}
+
 export const previewBackend: Backend = {
   async getSettings() {
     return load().settings;
@@ -346,6 +350,11 @@ export const previewBackend: Backend = {
       peopleSynced: titles.filter((t) => t.people).map((t) => t.id),
     };
   },
+  backupSave: notInPreview,
+  backupToFolder: notInPreview,
+  backupList: async () => [],
+  backupInspect: notInPreview,
+  backupRestore: notInPreview,
   async peopleSync(id, people) {
     mutate((s) => {
       byId(s, id).people = people;

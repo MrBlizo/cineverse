@@ -83,6 +83,48 @@ export function fromImdbCsv(text: string, fileName: string, action: ImportAction
   return { version: 1, name: fileName, createdAt: new Date().toISOString().slice(0, 10), items };
 }
 
+/**
+ * Letterboxd export (unzip it first). Works with diary.csv (dated viewings,
+ * kept as diary entries), reviews.csv, ratings.csv, watched.csv and
+ * watchlist.csv: the file is recognised by its columns and name.
+ */
+export function fromLetterboxdCsv(text: string, fileName: string): ImportFile {
+  const rows = parseCsv(text);
+  if (!rows.length || !("Letterboxd URI" in rows[0])) {
+    throw new Error(
+      `“${fileName}” doesn't look like a Letterboxd export (no “Letterboxd URI” column). On letterboxd.com: Settings → Import & Export → Export your data, unzip it, then pick diary.csv, ratings.csv, watched.csv or watchlist.csv.`,
+    );
+  }
+  const lower = fileName.toLowerCase();
+  const dated = "Watched Date" in rows[0];
+  const action: ImportAction = lower.includes("watchlist") ? "watchlist" : "watched";
+  const items: ImportItem[] = rows
+    .filter((r) => r.Name)
+    .map((r) => {
+      const rating = Number(r.Rating);
+      const watchedOn = dated && /^\d{4}-\d{2}-\d{2}$/.test(r["Watched Date"]) ? r["Watched Date"] : null;
+      return {
+        title: r.Name,
+        year: Number(r.Year) || null,
+        type: "movie" as const,
+        action,
+        rating: action === "watched" && rating >= 0.5 && rating <= 5 ? Math.round(rating * 2) / 2 : null,
+        note: r.Review ? r.Review.slice(0, 500) : null,
+        watchedOn,
+        source: `Letterboxd · ${fileName}`,
+      };
+    });
+  return { version: 1, name: fileName, createdAt: new Date().toISOString().slice(0, 10), items };
+}
+
+/** Picks the right reader for a .csv export (IMDb or Letterboxd). */
+export function fromCsv(text: string, fileName: string, imdbAction: ImportAction): ImportFile {
+  const head = parseCsv(text.split(/\r?\n/).slice(0, 2).join("\n"))[0] ?? {};
+  if ("Letterboxd URI" in head) return fromLetterboxdCsv(text, fileName);
+  if ("Const" in head) return fromImdbCsv(text, fileName, imdbAction);
+  throw new Error(`“${fileName}” isn't an IMDb or Letterboxd export. Pick the .csv you downloaded from IMDb (⋯ → Export) or from Letterboxd's data export.`);
+}
+
 export function fromJson(text: string, fileName: string): ImportFile {
   let data: ImportFile;
   try {
@@ -160,7 +202,8 @@ export function markDuplicates(rows: ImportRow[], library: LibraryItem[]): Impor
   const seen = new Set<string>();
   return rows.map((r) => {
     if (!r.match) return { ...r, include: false };
-    const id = `${r.item.action}|${k(r.match)}`;
+    // Dated viewings of the same film (Letterboxd diary) are all kept.
+    const id = `${r.item.action}|${k(r.match)}|${r.item.watchedOn ?? ""}`;
     if (seen.has(id)) return { ...r, include: false, skipReason: "Same title appears earlier in this import" };
     seen.add(id);
     if (r.item.action === "watchlist" && (watchedHere.has(k(r.match)) || inLibrary.has(k(r.match)))) {
@@ -183,6 +226,10 @@ export async function applyRow(key: string, row: ImportRow, language: string): P
   const opened = await backend.titleOpen(input);
   const rating = row.item.rating ?? null;
   const note = row.item.note ?? null;
+  if (m.mediaType === "movie" && row.item.watchedOn) {
+    await backend.movieLogWatch(opened.titleId, row.item.watchedOn, rating, note);
+    return "watched";
+  }
   if (m.mediaType === "movie") {
     await backend.entrySave(opened.titleId, "completed", rating ?? opened.entry?.rating ?? null, note ?? opened.entry?.notes ?? null);
     return "watched";

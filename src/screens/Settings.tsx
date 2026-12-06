@@ -4,8 +4,11 @@ import { Segmented, Toggle } from "../components/Segmented";
 import { refractionSupported } from "../glass/displacement";
 import { openExternal } from "../lib/open";
 import { testKey, TmdbError } from "../lib/tmdb";
-import { fromImdbCsv, fromJson } from "../lib/importer";
+import { fromCsv, fromJson } from "../lib/importer";
+import { backend, isTauri } from "../lib/backend";
 import { REGIONS } from "../lib/regions";
+import { pickBackupFile, pickFolder, pickSavePath } from "../lib/system";
+import type { BackupInfo } from "../lib/types";
 import type { ImportAction } from "../lib/types";
 import { useApp } from "../state/AppContext";
 
@@ -17,7 +20,54 @@ const languages = [
 ] as const;
 
 export function Settings() {
-  const { settings, updateSetting, openImport, pendingImport, toast } = useApp();
+  const { settings, updateSetting, openImport, pendingImport, toast, backupNow, checkEpisodes, episodeCheck, refreshAll } = useApp();
+  const [restoreCandidate, setRestoreCandidate] = useState<BackupInfo | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const today = new Date().toISOString().slice(0, 10);
+  const saveBackup = () =>
+    run(async () => {
+      const path = await pickSavePath(`Cineverse-backup-${today}.db`);
+      if (!path) return;
+      await backend.backupSave(path);
+      toast(`Backup saved to ${path}`);
+    });
+  const chooseRestore = () =>
+    run(async () => {
+      const path = await pickBackupFile();
+      if (path) setRestoreCandidate(await backend.backupInspect(path));
+    });
+  const restoreLatestFromFolder = () =>
+    run(async () => {
+      const [latest] = await backend.backupList(settings.backupDir);
+      if (!latest) throw new Error("There are no Cineverse backups in that folder yet. Wait for the cloud app to finish syncing, or choose the folder again.");
+      setRestoreCandidate(latest);
+    });
+  const doRestore = () =>
+    run(async () => {
+      if (!restoreCandidate) return;
+      const safety = await backend.backupRestore(restoreCandidate.path);
+      setRestoreCandidate(null);
+      await refreshAll();
+      toast(`Library restored. Your previous library was saved to ${safety}`);
+    });
+  const chooseFolder = () =>
+    run(async () => {
+      const dir = await pickFolder();
+      if (!dir) return;
+      updateSetting("backupDir", dir);
+      updateSetting("lastBackupAt", "");
+    });
   const fileInput = useRef<HTMLInputElement>(null);
   const [csvAction, setCsvAction] = useState<ImportAction>("watched");
 
@@ -25,7 +75,7 @@ export function Settings() {
     if (!file) return;
     try {
       const text = await file.text();
-      openImport(file.name.toLowerCase().endsWith(".csv") ? fromImdbCsv(text, file.name, csvAction) : fromJson(text, file.name));
+      openImport(file.name.toLowerCase().endsWith(".csv") ? fromCsv(text, file.name, csvAction) : fromJson(text, file.name));
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
     } finally {
@@ -207,12 +257,14 @@ export function Settings() {
           <Icon name="library" size={18} /> Import lists
         </h2>
         <p className="muted">
-          Import an IMDb list or ratings export (<b>.csv</b>: on IMDb open the list, then ⋯ → Export) or a Cineverse import file
-          (<b>.json</b>). You review every match before anything is saved.
+          Import an <b>IMDb</b> list or ratings export (.csv: open the list on IMDb, then ⋯ → Export), a <b>Letterboxd</b> export
+          (.csv: letterboxd.com → Settings → Import &amp; Export → Export your data, unzip, then pick diary.csv, ratings.csv,
+          watched.csv or watchlist.csv; diary dates become diary entries) or a Cineverse import file (.json). You review every
+          match before anything is saved.
         </p>
         <div className="setting">
           <div>
-            <b>IMDb files contain titles I've…</b>
+            <b>IMDb lists contain titles I've…</b>
             <span>Watched titles keep your IMDb rating (10 → ★5).</span>
           </div>
           <Segmented
@@ -238,9 +290,122 @@ export function Settings() {
         </div>
       </section>
 
+      <section className="card glass">
+        <h2>
+          <Icon name="refresh" size={18} /> Backup & cloud sync
+        </h2>
+        <p className="muted">
+          Choose a folder inside <b>OneDrive</b>, <b>Google Drive</b> or <b>Dropbox</b> (their desktop apps keep it in the cloud).
+          Cineverse saves a full copy of your library there once a day and keeps the newest {settings.backupKeep}. On another
+          computer, install Cineverse, choose the same folder and press <b>Restore latest</b>.
+        </p>
+        {!isTauri && <p className="status error">Backups work in the Cineverse app, not in the browser preview.</p>}
+        <div className="setting">
+          <div>
+            <b>Cloud folder</b>
+            <span className="path">{settings.backupDir || "Not set: automatic backups are off"}</span>
+            {settings.lastBackupAt && <span>Last backup {new Date(settings.lastBackupAt).toLocaleString()}</span>}
+          </div>
+          <div className="row-actions">
+            <button className="btn glass" onClick={chooseFolder} disabled={busy || !isTauri}>
+              {settings.backupDir ? "Change…" : "Choose folder…"}
+            </button>
+            {settings.backupDir && (
+              <button className="btn glass" onClick={() => run(() => backupNow(false))} disabled={busy}>
+                Back up now
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="setting">
+          <div>
+            <b>Keep</b>
+            <span>How many daily backups stay in the folder.</span>
+          </div>
+          <Segmented
+            label="Backups to keep"
+            value={settings.backupKeep}
+            onChange={(v) => updateSetting("backupKeep", v)}
+            options={[
+              { value: 5, label: "5" },
+              { value: 10, label: "10" },
+              { value: 30, label: "30" },
+            ]}
+          />
+        </div>
+        <div className="setting">
+          <div>
+            <b>Manual backup & restore</b>
+            <span>Save a copy anywhere, or replace this library with a backup. A safety copy is always made first.</span>
+          </div>
+          <div className="row-actions">
+            <button className="btn glass" onClick={saveBackup} disabled={busy || !isTauri}>
+              Save a backup…
+            </button>
+            <button className="btn glass" onClick={chooseRestore} disabled={busy || !isTauri}>
+              Restore…
+            </button>
+            {settings.backupDir && (
+              <button className="btn glass" onClick={restoreLatestFromFolder} disabled={busy}>
+                Restore latest
+              </button>
+            )}
+          </div>
+        </div>
+        {restoreCandidate && (
+          <div className="confirm glass">
+            <p>
+              Replace your current library with <b>{restoreCandidate.fileName}</b>
+              {restoreCandidate.titles ? ` (${restoreCandidate.titles} titles` : " ("}
+              {restoreCandidate.modified ? `, saved ${new Date(restoreCandidate.modified * 1000).toLocaleString()})` : ")"}? Your
+              current library is saved as a safety copy first.
+            </p>
+            <div className="row-actions">
+              <button className="btn glass" onClick={() => setRestoreCandidate(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button className="btn accent" onClick={doRestore} disabled={busy}>
+                Replace my library
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="card glass">
+        <h2>
+          <Icon name="tv" size={18} /> New episode alerts
+        </h2>
+        <div className="setting">
+          <div>
+            <b>Notify me about new episodes</b>
+            <span>
+              Checks the series you're watching or have finished every 6 hours while Cineverse is open, and shows a Windows
+              notification when an episode you haven't seen airs.
+            </span>
+          </div>
+          <Toggle label="New episode alerts" checked={settings.alerts} onChange={(v) => updateSetting("alerts", v)} />
+        </div>
+        <div className="setting">
+          <div>
+            <b>Last check</b>
+            <span>
+              {episodeCheck.running
+                ? `Checking… ${episodeCheck.done} / ${episodeCheck.total || "…"} series`
+                : settings.alertsLastCheck
+                  ? `On ${settings.alertsLastCheck}`
+                  : "Not yet: the first check only records where you are, later checks report what's new"}
+            </span>
+          </div>
+          <button className="btn glass" onClick={() => checkEpisodes(true)} disabled={episodeCheck.running || !settings.tmdbKey}>
+            Check now
+          </button>
+        </div>
+      </section>
+
       <section className="card glass about">
         <h2>About</h2>
-        <p>Cineverse 0.4.0 · Phase 4</p>
+        <p>Cineverse 0.5.0 · Phase 5</p>
         <p className="muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
         <p className="muted">Streaming availability is provided by JustWatch.</p>
       </section>

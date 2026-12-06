@@ -2500,3 +2500,28 @@ kbd {
 [data-theme="light"] .review-hero > .lg-tint {
   background: linear-gradient(135deg, rgba(86, 96, 226, 0.9), rgba(140, 66, 214, 0.86) 55%, rgba(214, 84, 112, 0.86));
 }
+
+/* ───────────── Phase 5: backup, alerts ───────────── */
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.setting .path {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  word-break: break-all;
+}
+.confirm {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  display: grid;
+  gap: 10px;
+  box-shadow: inset 3px 0 0 var(--star), inset 0 0 0 1px var(--glass-rim-lo);
+}
+.confirm p {
+  margin: 0;
+  line-height: 1.5;
+}

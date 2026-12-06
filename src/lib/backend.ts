@@ -5,7 +5,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { previewBackend } from "./previewStore";
-import type { DiaryRow, LibraryItem, Person, SeasonInput, StatsData, Status, TitleInput, TitleState, WatchItem } from "./types";
+import type { BackupInfo, DiaryRow, LibraryItem, Person, SeasonInput, StatsData, Status, TitleInput, TitleState, WatchItem } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -30,6 +30,12 @@ export interface Backend {
   diaryList(limit?: number): Promise<DiaryRow[]>;
   statsData(): Promise<StatsData>;
   peopleSync(titleId: number, people: Person[]): Promise<void>;
+  backupSave(path: string): Promise<void>;
+  backupToFolder(dir: string, keep?: number): Promise<string>;
+  backupList(dir: string): Promise<BackupInfo[]>;
+  backupInspect(path: string): Promise<BackupInfo>;
+  /** Returns the path of the safety copy made before restoring. */
+  backupRestore(path: string): Promise<string>;
 }
 
 const tauriBackend: Backend = {
@@ -54,6 +60,11 @@ const tauriBackend: Backend = {
   diaryList: (limit) => invoke("diary_list", { limit: limit ?? null }),
   statsData: () => invoke("stats_data"),
   peopleSync: (titleId, people) => invoke("people_sync", { titleId, people }),
+  backupSave: (path) => invoke("backup_save", { path }),
+  backupToFolder: (dir, keep) => invoke("backup_to_folder", { dir, keep: keep ?? null }),
+  backupList: (dir) => invoke("backup_list", { dir }),
+  backupInspect: (path) => invoke("backup_inspect", { path }),
+  backupRestore: (path) => invoke("backup_restore", { path }),
 };
 
 export const backend: Backend = isTauri ? tauriBackend : previewBackend;
