@@ -1,21 +1,88 @@
+mod backup;
 mod db;
 mod library;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{Manager, State};
 
-struct Db(Mutex<rusqlite::Connection>);
+struct Db {
+    conn: Mutex<rusqlite::Connection>,
+    /// The app's data folder (safety copies before a restore go here).
+    dir: PathBuf,
+}
 
 type CmdResult<T> = Result<T, String>;
 
 impl Db {
     fn with<T>(&self, f: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T>) -> CmdResult<T> {
-        let conn = self.0.lock().map_err(|_| {
+        let conn = self.conn.lock().map_err(|_| {
             "The database is locked after an earlier error. Restart Cineverse to reopen it.".to_string()
         })?;
         f(&conn).map_err(|e| format!("Database error: {e}. If this keeps happening, restart Cineverse."))
     }
+
+    fn with_raw<T>(&self, f: impl FnOnce(&mut rusqlite::Connection) -> Result<T, String>) -> CmdResult<T> {
+        let mut conn = self.conn.lock().map_err(|_| {
+            "The database is locked after an earlier error. Restart Cineverse to reopen it.".to_string()
+        })?;
+        f(&mut conn)
+    }
+}
+
+fn max_schema() -> i64 {
+    db::MIGRATIONS.len() as i64
+}
+
+#[tauri::command]
+fn backup_save(db: State<Db>, path: String) -> CmdResult<()> {
+    db.with_raw(|c| backup::backup_to_file(c, &PathBuf::from(&path)))
+}
+
+#[tauri::command]
+fn backup_to_folder(db: State<Db>, dir: String, keep: Option<usize>) -> CmdResult<String> {
+    db.with_raw(|c| backup::backup_to_folder(c, &PathBuf::from(&dir), keep.unwrap_or(10)))
+        .map(|p| p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+fn backup_list(dir: String) -> CmdResult<Vec<backup::BackupInfo>> {
+    let mut list = backup::list_backups(&PathBuf::from(&dir))?;
+    for b in list.iter_mut().take(5) {
+        if let Ok((schema, titles)) = backup::inspect(&PathBuf::from(&b.path), max_schema()) {
+            b.schema = schema;
+            b.titles = titles;
+        }
+    }
+    Ok(list)
+}
+
+#[tauri::command]
+fn backup_inspect(path: String) -> CmdResult<backup::BackupInfo> {
+    let p = PathBuf::from(&path);
+    let (schema, titles) = backup::inspect(&p, max_schema())?;
+    let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
+    Ok(backup::BackupInfo {
+        file_name: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+        path,
+        modified: meta
+            .modified()
+            .ok()
+            .and_then(|m| m.duration_since(std::time::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0),
+        bytes: meta.len(),
+        titles,
+        schema,
+    })
+}
+
+#[tauri::command]
+fn backup_restore(db: State<Db>, path: String) -> CmdResult<String> {
+    let safety_dir = db.dir.join("safety-copies");
+    db.with_raw(|c| backup::restore(c, &PathBuf::from(&path), &safety_dir, max_schema()))
+        .map(|p| p.to_string_lossy().to_string())
 }
 
 fn check_rating(rating: Option<f64>) -> CmdResult<()> {
@@ -207,6 +274,8 @@ fn pick_record(db: State<Db>, title_id: i64, outcome: String) -> CmdResult<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir).map_err(|e| {
@@ -222,7 +291,7 @@ pub fn run() {
                     path.display()
                 )
             })?;
-            app.manage(Db(Mutex::new(conn)));
+            app.manage(Db { conn: Mutex::new(conn), dir });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -245,7 +314,12 @@ pub fn run() {
             library_list,
             diary_list,
             stats_data,
-            people_sync
+            people_sync,
+            backup_save,
+            backup_to_folder,
+            backup_list,
+            backup_inspect,
+            backup_restore
         ])
         .run(tauri::generate_context!())
         .expect("Cineverse failed to start. Run `npm run tauri dev` from a terminal to see the full error.");

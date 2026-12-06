@@ -1,7 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { backend, isTauri } from "../lib/backend";
 import { genreMap, toTitleInput, type GenreMap } from "../lib/tmdb";
+import { checkNewEpisodes, describe, localToday } from "../lib/alerts";
 import { importId } from "../lib/importer";
+import { notify } from "../lib/system";
 import { DEFAULT_SETTINGS, type ImportFile, type LibraryItem, type Settings, type TitleRef, type TmdbItem, type WatchItem } from "../lib/types";
 
 export type Screen = "home" | "library" | "watchlist" | "stats" | "settings";
@@ -32,6 +34,11 @@ interface AppState {
   closeImport(): void;
   /** A prepared import file shipped with the app (public/import/my-lists.json) that hasn't been applied yet. */
   pendingImport: ImportFile | null;
+  /** Runs the new-episode check now; returns how many shows have new episodes. */
+  checkEpisodes(manual?: boolean): Promise<number>;
+  episodeCheck: { running: boolean; done: number; total: number };
+  /** Writes a backup into the cloud folder now. */
+  backupNow(silent?: boolean): Promise<void>;
   /** Year to open on the Stats screen (Year in Review banner). */
   statsYear: number | null;
   setStatsYear(year: number | null): void;
@@ -77,6 +84,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [importSource, setImportSource] = useState<ImportFile | null>(null);
   const [bundledImport, setBundledImport] = useState<ImportFile | null>(null);
   const [statsYear, setStatsYear] = useState<number | null>(null);
+  const [episodeCheck, setEpisodeCheck] = useState({ running: false, done: 0, total: 0 });
+  const checking = useRef(false);
   const [genres, setGenres] = useState<GenreMap>({});
   const [screen, setScreen] = useState<Screen>("home");
   const [ambient, setAmbient] = useState<string | null>(null);
@@ -210,6 +219,75 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
+  const checkEpisodes = useCallback(
+    async (manual = false) => {
+      if (checking.current || !settings.tmdbKey) return 0;
+      checking.current = true;
+      setEpisodeCheck({ running: true, done: 0, total: 0 });
+      try {
+        const since = settings.alertsLastCheck;
+        const found = await checkNewEpisodes(settings.tmdbKey, settings.language, library, since, (done, total) =>
+          setEpisodeCheck({ running: true, done, total }),
+        );
+        updateSetting("alertsLastCheck", localToday());
+        await refresh();
+        for (const n of found.slice(0, 4)) {
+          const shown = await notify(`New on ${n.item.title}`, `${describe(n)} aired. Open Cineverse to tick it off.`);
+          if (!shown) toast(`New on ${n.item.title}: ${describe(n)}`);
+        }
+        if (found.length > 4) {
+          const shown = await notify("More new episodes", `${found.length - 4} more of your series have new episodes.`);
+          if (!shown) toast(`${found.length - 4} more of your series have new episodes`);
+        }
+        if (manual && !found.length) toast(since ? "No new episodes since the last check" : "Episode alerts are set up: you'll be told about episodes that air from now on");
+        return found.length;
+      } finally {
+        checking.current = false;
+        setEpisodeCheck({ running: false, done: 0, total: 0 });
+      }
+    },
+    [settings.tmdbKey, settings.language, settings.alertsLastCheck, library, updateSetting, refresh, toast],
+  );
+
+  const backupNow = useCallback(
+    async (silent = false) => {
+      if (!settings.backupDir) return;
+      try {
+        const path = await backend.backupToFolder(settings.backupDir, settings.backupKeep);
+        updateSetting("lastBackupAt", new Date().toISOString());
+        if (!silent) toast(`Backed up to ${path}`);
+      } catch (e) {
+        toast(e instanceof Error ? e.message : String(e), "error");
+      }
+    },
+    [settings.backupDir, settings.backupKeep, updateSetting, toast],
+  );
+
+  // Daily automatic backup into the cloud folder (checked at start and every hour).
+  const backupRef = useRef(backupNow);
+  backupRef.current = backupNow;
+  useEffect(() => {
+    if (!ready || !settings.backupDir || !isTauri) return;
+    const due = () => !settings.lastBackupAt || Date.now() - Date.parse(settings.lastBackupAt) > 20 * 3600_000;
+    if (due()) backupRef.current(true);
+    const t = setInterval(() => due() && backupRef.current(true), 3600_000);
+    return () => clearInterval(t);
+  }, [ready, settings.backupDir, settings.lastBackupAt]);
+
+  // New-episode check: 30 s after start, then every 6 hours while the app is open.
+  const checkRef = useRef(checkEpisodes);
+  checkRef.current = checkEpisodes;
+  const libraryLoaded = library.length > 0;
+  useEffect(() => {
+    if (!ready || !settings.alerts || !settings.tmdbKey || !libraryLoaded) return;
+    const first = setTimeout(() => checkRef.current(false), 30_000);
+    const every = setInterval(() => checkRef.current(false), 6 * 3600_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [ready, settings.alerts, settings.tmdbKey, libraryLoaded]);
+
   const pendingImport =
     bundledImport && !settings.importsDone.split(",").includes(importId(bundledImport)) ? bundledImport : null;
 
@@ -233,6 +311,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openImport,
       closeImport,
       pendingImport,
+      checkEpisodes,
+      episodeCheck,
+      backupNow,
       statsYear,
       setStatsYear,
       genres,
@@ -266,6 +347,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openImport,
       closeImport,
       pendingImport,
+      checkEpisodes,
+      episodeCheck,
+      backupNow,
       statsYear,
       genres,
       screen,

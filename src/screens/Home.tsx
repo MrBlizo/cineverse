@@ -143,6 +143,11 @@ export function Home() {
   if (!hasSource) return <Welcome />;
 
   const heroSaved = hero ? !!inWatchlist(hero) : false;
+  const today = new Date().toISOString().slice(0, 10);
+  const comingUp = library
+    .filter((i) => i.mediaType === "tv" && i.nextEpisode && !i.nextEpisode.aired && i.nextEpisode.airDate && i.nextEpisode.airDate >= today)
+    .sort((a, b) => a.nextEpisode!.airDate!.localeCompare(b.nextEpisode!.airDate!))
+    .slice(0, 20);
   const continuing = library
     .filter((i) => i.mediaType === "tv" && i.status === "watching" && i.nextEpisode?.aired)
     .sort((a, b) => b.lastActivity.localeCompare(a.lastActivity));
@@ -243,6 +248,26 @@ export function Home() {
                 subtitle={`Next ${episodeCode(n.seasonNumber, n.episodeNumber)}${n.name ? ` · ${n.name}` : ""}`}
                 progress={libraryProgress(i).progress}
                 actions={<NextEpisodeButton item={i} />}
+                onClick={() => openTitle(i)}
+              />
+            );
+          })}
+        </PosterRow>
+      )}
+
+      {comingUp.length > 0 && (
+        <PosterRow title="Coming up">
+          {comingUp.map((i) => {
+            const n = i.nextEpisode!;
+            const d = new Date(n.airDate + "T12:00:00");
+            return (
+              <PosterCard
+                key={i.id}
+                title={i.title}
+                year={i.year}
+                mediaType="tv"
+                posterPath={i.posterPath}
+                subtitle={`${episodeCode(n.seasonNumber, n.episodeNumber)} · ${d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" })}`}
                 onClick={() => openTitle(i)}
               />
             );
