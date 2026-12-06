@@ -118,7 +118,7 @@ export function Library() {
   const [sort, setSort] = useState<Sort>("recent");
 
   const stats = useMemo(() => {
-    const movies = library.filter((i) => i.mediaType === "movie" && i.watchCount > 0).length;
+    const movies = library.filter((i) => i.mediaType === "movie" && (i.watchCount > 0 || i.status === "completed")).length;
     const episodes = library.reduce((s, i) => s + i.watchedEpisodes, 0);
     const hours = Math.round(library.reduce((s, i) => s + i.watchedMinutes, 0) / 60);
     const watching = library.filter((i) => i.status === "watching").length;

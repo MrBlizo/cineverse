@@ -53,6 +53,27 @@ export interface CastMember {
   profilePath: string | null;
 }
 
+export interface Provider {
+  id: number;
+  name: string;
+  logoPath: string | null;
+}
+
+/** Where a title can be watched in one region (data from JustWatch via TMDB). */
+export interface WatchProviders {
+  link: string | null;
+  stream: Provider[];
+  free: Provider[];
+  ads: Provider[];
+  rent: Provider[];
+  buy: Provider[];
+}
+
+export interface Trailer {
+  key: string;
+  name: string;
+}
+
 /** Full TMDB details for the detail sheet. */
 export interface TitleDetails extends TitleInput {
   tagline: string;
@@ -61,6 +82,9 @@ export interface TitleDetails extends TitleInput {
   /** Directors (movies) or creators (series). */
   makers: string[];
   numberOfEpisodes: number | null;
+  trailer: Trailer | null;
+  providers: WatchProviders | null;
+  recommendations: TmdbItem[];
 }
 
 export interface EpisodeInput {
@@ -194,6 +218,29 @@ export interface WatchItem extends TitleInput {
 export type ThemeSetting = "dark" | "light" | "system";
 export type PickMode = "fair" | "pure";
 
+export type ImportAction = "watched" | "watchlist";
+
+/** One row of a Cineverse import file (see public/import/). */
+export interface ImportItem {
+  title: string;
+  originalTitle?: string;
+  year?: number | null;
+  type: MediaType | null;
+  imdbId?: string | null;
+  action: ImportAction;
+  /** Stars, 0.5–5. */
+  rating?: number | null;
+  note?: string | null;
+  source: string;
+}
+
+export interface ImportFile {
+  version: 1;
+  name: string;
+  createdAt: string;
+  items: ImportItem[];
+}
+
 export interface Settings {
   tmdbKey: string;
   region: string;
@@ -203,6 +250,8 @@ export interface Settings {
   refraction: boolean;
   pickMode: PickMode;
   cooldownDays: number;
+  /** Comma-separated ids of import files already applied. */
+  importsDone: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -214,4 +263,5 @@ export const DEFAULT_SETTINGS: Settings = {
   refraction: true,
   pickMode: "fair",
   cooldownDays: 14,
+  importsDone: "",
 };

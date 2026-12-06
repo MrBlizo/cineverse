@@ -1,21 +1,13 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Segmented, Toggle } from "../components/Segmented";
 import { refractionSupported } from "../glass/displacement";
 import { openExternal } from "../lib/open";
 import { testKey, TmdbError } from "../lib/tmdb";
+import { fromImdbCsv, fromJson } from "../lib/importer";
+import { REGIONS } from "../lib/regions";
+import type { ImportAction } from "../lib/types";
 import { useApp } from "../state/AppContext";
-
-const regions = [
-  ["CH", "Switzerland"],
-  ["MA", "Morocco"],
-  ["FR", "France"],
-  ["DE", "Germany"],
-  ["GB", "United Kingdom"],
-  ["US", "United States"],
-  ["ES", "Spain"],
-  ["IT", "Italy"],
-] as const;
 
 const languages = [
   ["en-US", "English"],
@@ -25,7 +17,21 @@ const languages = [
 ] as const;
 
 export function Settings() {
-  const { settings, updateSetting } = useApp();
+  const { settings, updateSetting, openImport, pendingImport, toast } = useApp();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [csvAction, setCsvAction] = useState<ImportAction>("watched");
+
+  const pickFile = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      openImport(file.name.toLowerCase().endsWith(".csv") ? fromImdbCsv(text, file.name, csvAction) : fromJson(text, file.name));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      if (fileInput.current) fileInput.current.value = "";
+    }
+  };
   const [draft, setDraft] = useState(settings.tmdbKey);
   const [reveal, setReveal] = useState(false);
   const [status, setStatus] = useState<{ tone: "ok" | "error" | "busy"; text: string } | null>(null);
@@ -171,10 +177,10 @@ export function Settings() {
         <div className="setting">
           <div>
             <b>Region</b>
-            <span>Used for “where to watch” in a later version.</span>
+            <span>Used for “where to watch” on each title.</span>
           </div>
           <select className="glass select" value={settings.region} onChange={(e) => updateSetting("region", e.target.value)}>
-            {regions.map(([code, name]) => (
+            {REGIONS.map(([code, name]) => (
               <option key={code} value={code}>
                 {name}
               </option>
@@ -196,10 +202,47 @@ export function Settings() {
         </div>
       </section>
 
+      <section className="card glass">
+        <h2>
+          <Icon name="library" size={18} /> Import lists
+        </h2>
+        <p className="muted">
+          Import an IMDb list or ratings export (<b>.csv</b>: on IMDb open the list, then ⋯ → Export) or a Cineverse import file
+          (<b>.json</b>). You review every match before anything is saved.
+        </p>
+        <div className="setting">
+          <div>
+            <b>IMDb files contain titles I've…</b>
+            <span>Watched titles keep your IMDb rating (10 → ★5).</span>
+          </div>
+          <Segmented
+            label="IMDb file contents"
+            value={csvAction}
+            onChange={setCsvAction}
+            options={[
+              { value: "watched", label: "Watched" },
+              { value: "watchlist", label: "Want to watch" },
+            ]}
+          />
+        </div>
+        <div className="key-row">
+          <input ref={fileInput} type="file" accept=".csv,.json" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
+          <button className="btn accent" onClick={() => fileInput.current?.click()}>
+            <Icon name="plus" size={16} /> Choose a file…
+          </button>
+          {pendingImport && (
+            <button className="btn glass" onClick={() => openImport(pendingImport)}>
+              Import “{pendingImport.name}”
+            </button>
+          )}
+        </div>
+      </section>
+
       <section className="card glass about">
         <h2>About</h2>
-        <p>Cineverse 0.2.0 · Phase 2</p>
+        <p>Cineverse 0.3.0 · Phase 3</p>
         <p className="muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+        <p className="muted">Streaming availability is provided by JustWatch.</p>
       </section>
     </div>
   );

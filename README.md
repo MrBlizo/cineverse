@@ -102,7 +102,7 @@ There are two modes:
 
 You can also filter by type, maximum runtime (episode length for series) and genre. Every pick is logged in `pick_history`.
 
-## Status: Phase 2 of 6
+## Status: Phase 3 of 6
 
 - [x] **Phase 1:** Tauri app, Liquid Glass kit, TMDB trending and search, watchlist, Pick for me, settings
 - [x] **Phase 2:** library and tracking
@@ -113,12 +113,20 @@ You can also filter by type, maximum runtime (episode length for series) and gen
   - **Library** tab: everything you've watched, filter by status and type, sort by activity, rating or title, progress bars on series
   - **Diary** view: every movie viewing and every day's episodes, grouped by month
   - **Continue watching** row on Home with a one-click "watched next episode" button
-- [ ] Phase 3: trailers, where to watch, similar titles
+- [x] **Phase 3:** discover and import
+  - **Trailer** button (opens the best official YouTube trailer)
+  - **Where to watch** in your region (Settings → Region): stream, free, with ads, rent, buy. Data by JustWatch via TMDB
+  - **More like this** row on every title
+  - **Import lists** (Settings → Import lists, or the banner on Home): IMDb list/ratings exports (.csv) and Cineverse import files (.json). Every title is matched on TMDB (IMDb id first, then name + year) and you review the uncertain matches before anything is saved. IMDb ratings become stars (10 → ★5)
 - [ ] Phase 4: Stats and Year in Review
-- [ ] Phase 5: IMDb and Letterboxd import, backup, OneDrive and Google Drive sync, new-episode alerts
+- [ ] Phase 5: Letterboxd import, backup, OneDrive and Google Drive sync, new-episode alerts
 - [ ] Phase 6: polish and installer
 
 Updating from 0.1: the database upgrades itself on first start (schema version 2). Your watchlist and settings are kept.
+
+### Your own lists
+
+`public/import/my-lists.json` is a prepared import of your IMDb list and Excel workbook. It is **not** in Git (see `.gitignore`): it stays on this computer. When it's present and not yet imported, Home shows a "Your lists are ready to import" banner.
 
 ## Logo
 

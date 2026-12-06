@@ -294,7 +294,7 @@ export const previewBackend: Backend = {
           watchCount: t.log.length,
           watchedEpisodes: t.mediaType === "tv" ? c.watched : 0,
           airedEpisodes: t.mediaType === "tv" ? c.aired : 0,
-          watchedMinutes: episodeMinutes + t.log.length * (t.runtime ?? 0),
+          watchedMinutes: episodeMinutes + (t.mediaType === "movie" && t.entry!.status === "completed" ? Math.max(1, t.log.length) : t.log.length) * (t.runtime ?? 0),
           nextEpisode: t.mediaType === "tv" ? nextEp(t) : null,
           lastActivity: activity,
         };

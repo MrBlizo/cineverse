@@ -511,22 +511,26 @@ pub fn library_list(conn: &Connection) -> rusqlite::Result<Vec<LibraryItem>> {
         let runtime: Option<i64> = r.get(5)?;
         let watch_count: i64 = r.get(11)?;
         let episode_minutes: i64 = r.get(12)?;
+        let media_type: String = r.get(2)?;
+        let status: String = r.get(9)?;
+        // A movie marked completed without a dated viewing (e.g. imported) still counts once.
+        let views = if media_type == "movie" && status == "completed" { watch_count.max(1) } else { watch_count };
         Ok(LibraryItem {
             id: r.get(0)?,
             tmdb_id: r.get(1)?,
-            media_type: r.get(2)?,
+            media_type,
             title: r.get(3)?,
             year: r.get(4)?,
             runtime,
             genres: serde_json::from_str(&genres).unwrap_or_default(),
             poster_path: r.get(7)?,
             backdrop_path: r.get(8)?,
-            status: r.get(9)?,
+            status,
             rating: r.get(10)?,
             watch_count,
             watched_episodes: 0,
             aired_episodes: 0,
-            watched_minutes: episode_minutes + watch_count * runtime.unwrap_or(0),
+            watched_minutes: episode_minutes + views * runtime.unwrap_or(0),
             next_episode: None,
             last_activity: r.get(13)?,
         })
@@ -710,5 +714,8 @@ mod tests {
         let e = title_state(&conn, id).unwrap().entry.unwrap();
         assert!(!e.on_watchlist && e.rating.is_none() && e.notes.is_none());
         assert_eq!(library_list(&conn).unwrap().len(), 1, "dropped titles show in the library");
+        entry_save(&conn, id, "completed", Some(5.0), None).unwrap();
+        let lib = library_list(&conn).unwrap();
+        assert_eq!((lib[0].watch_count, lib[0].watched_minutes), (0, 50), "imported completed movie counts once");
     }
 }

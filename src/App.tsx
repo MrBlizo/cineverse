@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { AmbientBackdrop } from "./components/AmbientBackdrop";
+import { Importer } from "./components/Importer";
 import { PickForMe } from "./components/PickForMe";
 import { SearchOverlay } from "./components/SearchOverlay";
 import { TabBar } from "./components/TabBar";
@@ -14,7 +15,7 @@ import { Watchlist } from "./screens/Watchlist";
 import { useApp } from "./state/AppContext";
 
 export function App() {
-  const { ready, screen, searchOpen, setSearchOpen, pickOpen, setPickOpen, detail, closeTitle } = useApp();
+  const { ready, screen, searchOpen, setSearchOpen, pickOpen, setPickOpen, detail, closeTitle, importSource } = useApp();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -53,6 +54,7 @@ export function App() {
       <TabBar />
       {searchOpen && <SearchOverlay />}
       {pickOpen && <PickForMe />}
+      {importSource && <Importer source={importSource} />}
       {detail && <TitleSheet key={`${detail.mediaType}-${detail.tmdbId}`} titleRef={detail} />}
       <Toasts />
     </div>
