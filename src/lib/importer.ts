@@ -105,20 +105,35 @@ const norm = (s: string) =>
     .replace(/^the |^a /, "")
     .replace(/[^a-z0-9]/g, "");
 
-/** Finds the TMDB title for one row. */
+/** Spellings to try when the title as written finds nothing. */
+function variants(title: string): string[] {
+  const parts = title.split(/\s*[:\u2013\u2014]\s*|\s-\s/).filter(Boolean);
+  const plain = title.replace(/[^\p{L}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
+  const list = [title, plain, parts[0], parts.at(-1) ?? "", parts.length > 1 ? parts.slice(1).join(" ") : ""];
+  return [...new Set(list.map((v) => v.trim()))].filter((v) => v.length >= 3);
+}
+
+/** Finds the TMDB title for one row: IMDb id first, then the title and its
+ *  variants for the expected type, then the other type. Anything not found by
+ *  the exact title is marked "check" so it shows up on the review screen. */
 export async function resolveRow(key: string, item: ImportItem, language: string): Promise<{ state: MatchState; match: TmdbItem | null }> {
   if (item.imdbId) {
     const hit = await findByImdb(key, item.imdbId, language);
     if (hit) return { state: "found", match: hit };
   }
-  const types = item.type ? [item.type] : (["movie", "tv"] as const);
-  for (const t of types) {
-    const results = await searchTyped(key, item.title, t, item.year, language);
-    if (results.length) {
-      const exact = results.find((r) => norm(r.title) === norm(item.title) && (!item.year || r.year === item.year));
-      const best = exact ?? results.find((r) => norm(r.title) === norm(item.title)) ?? results[0];
-      const sure = !!exact || (norm(best.title) === norm(item.title) && results.filter((r) => norm(r.title) === norm(item.title)).length === 1);
-      return { state: sure ? "found" : "check", match: best };
+  const preferred = item.type ? [item.type] : (["movie", "tv"] as const);
+  const others = (["movie", "tv"] as const).filter((t) => !preferred.includes(t));
+  for (const [round, types] of [preferred, others].entries()) {
+    for (const t of types) {
+      for (const [i, q] of variants(item.title).entries()) {
+        const results = await searchTyped(key, q, t, item.year, language);
+        if (!results.length) continue;
+        const exact = results.find((r) => norm(r.title) === norm(item.title) && (!item.year || r.year === item.year));
+        const best = exact ?? results.find((r) => norm(r.title) === norm(item.title)) ?? results[0];
+        const sameTitle = results.filter((r) => norm(r.title) === norm(item.title)).length;
+        const sure = round === 0 && i === 0 && (!!exact || (norm(best.title) === norm(item.title) && sameTitle === 1));
+        return { state: sure ? "found" : "check", match: best };
+      }
     }
   }
   return { state: "missing", match: null };

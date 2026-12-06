@@ -2095,11 +2095,11 @@ kbd {
   background: rgba(127, 127, 140, 0.07);
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
-.review-row.check {
+.review-row.rs-check {
   box-shadow: inset 3px 0 0 var(--star), inset 0 0 0 1px var(--hairline);
 }
-.review-row.missing,
-.review-row.error {
+.review-row.rs-missing,
+.review-row.rs-error {
   box-shadow: inset 3px 0 0 var(--danger), inset 0 0 0 1px var(--hairline);
 }
 .review-row.off .review-match,

@@ -266,7 +266,7 @@ export function Importer({ source }: { source: ImportFile }) {
                 {shown.map((r) => {
                   const thumb = imageUrl(r.match?.posterPath, "w92");
                   return (
-                    <li key={r.id} className={`review-row ${r.state} ${r.include ? "" : "off"}`}>
+                    <li key={r.id} className={`review-row rs-${r.state} ${r.include ? "" : "off"}`}>
                       <div className="review-main">
                         <button
                           className={`check ${r.include ? "on" : ""}`}
