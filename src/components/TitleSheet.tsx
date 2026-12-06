@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LiquidGlass } from "../glass/LiquidGlass";
 import { backend } from "../lib/backend";
+import { openExternal } from "../lib/open";
+import { regionName } from "../lib/regions";
 import { details as fetchDetails, imageUrl, seasonsWithEpisodes, TmdbError, toInput } from "../lib/tmdb";
 import {
   episodeCode,
@@ -11,9 +13,11 @@ import {
   type TitleInput,
   type TitleRef,
   type TitleState,
+  type WatchProviders,
 } from "../lib/types";
 import { useApp } from "../state/AppContext";
 import { Icon } from "./Icon";
+import { PosterCard } from "./PosterCard";
 import { StarRating } from "./StarRating";
 
 const todayLocal = () => {
@@ -39,6 +43,53 @@ function refInput(r: TitleRef): TitleInput {
     backdropPath: r.backdropPath,
     overview: r.overview ?? null,
   };
+}
+
+function WhereToWatch({ providers, region }: { providers: WatchProviders | null; region: string }) {
+  const groups = providers
+    ? ([
+        ["Stream", providers.stream],
+        ["Free", providers.free],
+        ["With ads", providers.ads],
+        ["Rent", providers.rent],
+        ["Buy", providers.buy],
+      ] as const).filter(([, list]) => list.length > 0)
+    : [];
+  return (
+    <section className="sheet-section">
+      <div className="section-head">
+        <h2>Where to watch</h2>
+        <span className="muted-small">{regionName(region)}</span>
+      </div>
+      {groups.length === 0 ? (
+        <p className="muted-small">Not available to stream, rent or buy in {regionName(region)} right now.</p>
+      ) : (
+        <div className="providers">
+          {groups.map(([label, list]) => (
+            <div key={label} className="provider-group">
+              <span className="label">{label}</span>
+              <div className="provider-logos">
+                {list.map((p) => {
+                  const logo = imageUrl(p.logoPath, "w92");
+                  return (
+                    <button
+                      key={p.id}
+                      className="provider"
+                      title={`${p.name}: open on JustWatch`}
+                      onClick={() => providers?.link && openExternal(providers.link)}
+                    >
+                      {logo ? <img src={logo} alt={p.name} /> : <span>{p.name.slice(0, 2)}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="justwatch">Availability by JustWatch</p>
+    </section>
+  );
 }
 
 function LogForm({ onSave, onCancel }: { onSave: (date: string, rating: number | null, note: string) => void; onCancel: () => void }) {
@@ -150,7 +201,7 @@ function Season({
 }
 
 export function TitleSheet({ titleRef }: { titleRef: TitleRef }) {
-  const { settings, closeTitle, refreshAll, toast, setAmbient } = useApp();
+  const { settings, closeTitle, refreshAll, toast, setAmbient, openTitle } = useApp();
   const [info, setInfo] = useState<TitleDetails | null>(null);
   const [state, setState] = useState<TitleState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -165,7 +216,7 @@ export function TitleSheet({ titleRef }: { titleRef: TitleRef }) {
     (async () => {
       let d: TitleDetails | null = null;
       try {
-        d = await fetchDetails(settings.tmdbKey, titleRef, settings.language);
+        d = await fetchDetails(settings.tmdbKey, titleRef, settings.language, settings.region);
         if (live) setInfo(d);
       } catch (e) {
         if (live) setError(e instanceof TmdbError ? e.message : String(e));
@@ -194,7 +245,7 @@ export function TitleSheet({ titleRef }: { titleRef: TitleRef }) {
     return () => {
       live = false;
     };
-  }, [titleRef, settings.tmdbKey, settings.language, isTv, toast]);
+  }, [titleRef, settings.tmdbKey, settings.language, settings.region, isTv, toast]);
 
   useEffect(() => {
     const art = imageUrl(info?.backdropPath ?? titleRef.backdropPath, "w780");
@@ -286,6 +337,15 @@ export function TitleSheet({ titleRef }: { titleRef: TitleRef }) {
           {error && <div className="banner glass error sheet-banner">{error} Showing what's saved locally.</div>}
 
           <div className="sheet-actions">
+            {info?.trailer && (
+              <button
+                className="btn glass"
+                title={info.trailer.name}
+                onClick={() => openExternal(`https://www.youtube.com/watch?v=${info.trailer!.key}`)}
+              >
+                <Icon name="play" size={15} filled /> Trailer
+              </button>
+            )}
             <button className="btn glass" onClick={toggleWatchlist} disabled={!state}>
               <Icon name={entry?.onWatchlist ? "check" : "bookmark"} size={16} />
               {entry?.onWatchlist ? "On watchlist" : "Watchlist"}
@@ -426,9 +486,29 @@ export function TitleSheet({ titleRef }: { titleRef: TitleRef }) {
                   </ul>
                 </section>
               )}
+              {info && info.recommendations.length > 0 && (
+                <section className="sheet-section">
+                  <div className="section-head">
+                    <h2>More like this</h2>
+                  </div>
+                  <div className="similar-row">
+                    {info.recommendations.map((r) => (
+                      <PosterCard
+                        key={`${r.mediaType}-${r.tmdbId}`}
+                        title={r.title}
+                        year={r.year}
+                        mediaType={r.mediaType}
+                        posterPath={r.posterPath}
+                        onClick={() => openTitle(r)}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
 
             <aside className="sheet-side">
+              {info && <WhereToWatch providers={info.providers} region={settings.region} />}
               <section className="sheet-section">
                 <div className="section-head">
                   <h2>Your notes</h2>

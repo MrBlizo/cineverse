@@ -95,7 +95,7 @@ function Welcome() {
 }
 
 export function Home() {
-  const { settings, watchlist, library, setAmbient, genres, addToWatchlist, inWatchlist, openTitle } = useApp();
+  const { settings, watchlist, library, setAmbient, genres, addToWatchlist, inWatchlist, openTitle, pendingImport, openImport } = useApp();
   const [movies, setMovies] = useState<TmdbItem[]>([]);
   const [series, setSeries] = useState<TmdbItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +150,22 @@ export function Home() {
   return (
     <div className="screen-inner">
       {error && <div className="banner glass error">{error}</div>}
+
+      {pendingImport && (
+        <div className="import-banner glass">
+          <Icon name="library" size={22} />
+          <div>
+            <strong>Your lists are ready to import</strong>
+            <span className="muted-small">
+              {pendingImport.items.filter((i) => i.action === "watched").length} watched ·{" "}
+              {pendingImport.items.filter((i) => i.action === "watchlist").length} for your watchlist, from {pendingImport.name}
+            </span>
+          </div>
+          <button className="btn accent" onClick={() => openImport(pendingImport)}>
+            Review & import
+          </button>
+        </div>
+      )}
 
       {hero && (
         <section className="hero" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}>

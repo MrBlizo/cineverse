@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { backend, isTauri } from "../lib/backend";
 import { genreMap, toTitleInput, type GenreMap } from "../lib/tmdb";
-import { DEFAULT_SETTINGS, type LibraryItem, type Settings, type TitleRef, type TmdbItem, type WatchItem } from "../lib/types";
+import { importId } from "../lib/importer";
+import { DEFAULT_SETTINGS, type ImportFile, type LibraryItem, type Settings, type TitleRef, type TmdbItem, type WatchItem } from "../lib/types";
 
 export type Screen = "home" | "library" | "watchlist" | "stats" | "settings";
 
@@ -26,6 +27,11 @@ interface AppState {
   detail: TitleRef | null;
   openTitle(ref: TitleRef): void;
   closeTitle(): void;
+  importSource: ImportFile | null;
+  openImport(file: ImportFile): void;
+  closeImport(): void;
+  /** A prepared import file shipped with the app (public/import/my-lists.json) that hasn't been applied yet. */
+  pendingImport: ImportFile | null;
   genres: GenreMap;
   screen: Screen;
   setScreen(s: Screen): void;
@@ -65,6 +71,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [watchlist, setWatchlist] = useState<WatchItem[]>([]);
   const [library, setLibrary] = useState<LibraryItem[]>([]);
   const [detail, setDetail] = useState<TitleRef | null>(null);
+  const [importSource, setImportSource] = useState<ImportFile | null>(null);
+  const [bundledImport, setBundledImport] = useState<ImportFile | null>(null);
   const [genres, setGenres] = useState<GenreMap>({});
   const [screen, setScreen] = useState<Screen>("home");
   const [ambient, setAmbient] = useState<string | null>(null);
@@ -91,6 +99,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDetail(ref);
   }, []);
   const closeTitle = useCallback(() => setDetail(null), []);
+  const openImport = useCallback((file: ImportFile) => {
+    setDetail(null);
+    setSearchOpen(false);
+    setPickOpen(false);
+    setImportSource(file);
+  }, []);
+  const closeImport = useCallback(() => setImportSource(null), []);
+
+  useEffect(() => {
+    fetch("/import/my-lists.json", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((f: ImportFile | null) => f?.version === 1 && Array.isArray(f.items) && setBundledImport(f))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -184,6 +206,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [refresh],
   );
 
+  const pendingImport =
+    bundledImport && !settings.importsDone.split(",").includes(importId(bundledImport)) ? bundledImport : null;
+
   const value = useMemo<AppState>(
     () => ({
       ready,
@@ -200,6 +225,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       detail,
       openTitle,
       closeTitle,
+      importSource,
+      openImport,
+      closeImport,
+      pendingImport,
       genres,
       screen,
       setScreen,
@@ -227,6 +256,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       detail,
       openTitle,
       closeTitle,
+      importSource,
+      openImport,
+      closeImport,
+      pendingImport,
       genres,
       screen,
       ambient,

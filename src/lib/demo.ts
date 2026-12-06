@@ -170,9 +170,39 @@ export function demoFullDetails(ref: TitleRef) {
           }))
         : [],
     created_by: [{ name: "Sample Creator" }],
+    videos: { results: [{ site: "YouTube", type: "Trailer", key: "dQw4w9WgXcQ", name: "Official Trailer", official: true }] },
+    "watch/providers": {
+      results: {
+        CH: {
+          link: "https://www.themoviedb.org/",
+          flatrate: [
+            { provider_id: 8, provider_name: "Netflix", logo_path: null, display_priority: 1 },
+            { provider_id: 337, provider_name: "Disney Plus", logo_path: null, display_priority: 2 },
+          ],
+          rent: [{ provider_id: 2, provider_name: "Apple TV", logo_path: null, display_priority: 3 }],
+          buy: [{ provider_id: 2, provider_name: "Apple TV", logo_path: null, display_priority: 3 }],
+        },
+      },
+    },
+    recommendations: {
+      results: items
+        .filter((x) => x.tmdbId !== ref.tmdbId)
+        .slice(0, 8)
+        .map((x) => ({ id: x.tmdbId, media_type: x.mediaType, title: x.title, name: x.title, poster_path: x.posterPath, backdrop_path: x.backdropPath, release_date: `${x.year}-01-01`, overview: x.overview })),
+    },
     credits: {
       cast: castNames.map((name, k) => ({ name, character: ["Ada", "Marco", "Yuki", "Sam", "Noor", "Dev", "Ingrid", "Paulo"][k], profile_path: null })),
       crew: [{ name: "Sample Director", job: "Director" }],
     },
   };
+}
+
+/** Preview only: maps any import row to a sample title so the review screen can be tried. */
+export function demoResolve(query: string, type: MediaType): TmdbItem | null {
+  let h = 0;
+  for (const ch of query) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  if (h % 11 === 0) return null;
+  const pool = items.filter((i) => i.mediaType === type);
+  const base = pool[h % pool.length];
+  return { ...base, title: query.startsWith("tt") ? base.title : query };
 }
