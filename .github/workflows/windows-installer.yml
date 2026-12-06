@@ -1,0 +1,54 @@
+# Builds the Windows installer (NSIS .exe) on GitHub's Windows runners.
+# - Push a tag like v0.4.0  → a GitHub Release with the installer attached.
+# - Run manually (Actions → "Windows installer" → Run workflow) → installer
+#   available as a downloadable workflow artifact, no release.
+name: Windows installer
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri -> target"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build installer
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          releaseName: "Cineverse ${{ github.ref_name }}"
+          releaseBody: |
+            Windows installer for Cineverse. Download `Cineverse_*_x64-setup.exe` below and run it.
+
+            The installer isn't code-signed, so Windows SmartScreen may show "Windows protected your PC" the first time: click **More info → Run anyway**.
+            Your library, settings and TMDB key live in `%APPDATA%\com.mrblizo.cineverse` and are kept when you update.
+          releaseDraft: false
+          prerelease: false
+          uploadWorkflowArtifacts: true
+          workflowArtifactNamePattern: "cineverse-[platform]-[arch]"

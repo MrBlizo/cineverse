@@ -138,6 +138,16 @@ fn diary_list(db: State<Db>, limit: Option<i64>) -> CmdResult<Vec<library::Diary
     db.with(|c| library::diary(c, limit.unwrap_or(500).clamp(1, 5000)))
 }
 
+#[tauri::command]
+fn stats_data(db: State<Db>) -> CmdResult<library::StatsData> {
+    db.with(library::stats_data)
+}
+
+#[tauri::command]
+fn people_sync(db: State<Db>, title_id: i64, people: Vec<library::Person>) -> CmdResult<()> {
+    db.with(|c| library::people_sync(c, title_id, &people))
+}
+
 const ALLOWED_OUTCOMES: [&str; 3] = ["accepted", "skipped", "watched"];
 
 #[tauri::command]
@@ -233,7 +243,9 @@ pub fn run() {
             log_delete,
             entry_save,
             library_list,
-            diary_list
+            diary_list,
+            stats_data,
+            people_sync
         ])
         .run(tauri::generate_context!())
         .expect("Cineverse failed to start. Run `npm run tauri dev` from a terminal to see the full error.");

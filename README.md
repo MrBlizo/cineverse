@@ -30,13 +30,19 @@ The first `tauri dev` compiles about 450 Rust crates, which takes 3 to 6 minutes
 
 Once the window opens, go to **Settings**, paste your TMDB key and click **Save & test**. To get the key, open themoviedb.org → Settings → API and request a free Developer key. Cineverse accepts either the *API Key* or the *API Read Access Token*.
 
-## 3. Build an installer
+## 3. Get the installer
+
+**From GitHub (no build on your PC):** every tag `v*` (e.g. `v0.4.0`) runs the *Windows installer* workflow on GitHub's Windows runners and publishes a Release with `Cineverse_<version>_x64-setup.exe`. Open the repo → **Releases** → download and run it. You can also start the workflow by hand (Actions → Windows installer → Run workflow); the installer is then attached to that run as an artifact.
+
+**On your PC:**
 
 ```powershell
-npm run tauri build
+npm.cmd run tauri build
 ```
 
 The installer is written to `src-tauri\target\release\bundle\nsis\Cineverse_<version>_x64-setup.exe`.
+
+The installer isn't code-signed, so SmartScreen may say "Windows protected your PC" the first time: **More info → Run anyway**. Installed and `tauri dev` builds share the same data folder, so your library is the same in both.
 
 ## 4. Preview the design in a browser (no Rust needed)
 
@@ -65,8 +71,8 @@ cineverse/
 │  │  ├─ displacement.ts     builds the refraction map
 │  │  └─ LiquidGlass.tsx     refracting surface component
 │  ├─ components/            TitleBar, TabBar, TitleSheet, PickForMe, SearchOverlay, StarRating…
-│  ├─ screens/               Home, Library, Watchlist, Settings, ComingSoon
-│  ├─ lib/                   tmdb.ts, picker.ts, backend.ts, previewStore.ts, demo.ts, types.ts
+│  ├─ screens/               Home, Library, Watchlist, Stats, Settings
+│  ├─ lib/                   tmdb.ts, picker.ts, stats.ts, importer.ts, backend.ts, previewStore.ts, demo.ts, types.ts
 │  ├─ state/AppContext.tsx   app state, theme, watchlist actions
 │  └─ styles/                tokens.css, glass.css, app.css
 └─ src-tauri/                Rust backend
@@ -102,7 +108,7 @@ There are two modes:
 
 You can also filter by type, maximum runtime (episode length for series) and genre. Every pick is logged in `pick_history`.
 
-## Status: Phase 3 of 6
+## Status: Phase 4 of 6
 
 - [x] **Phase 1:** Tauri app, Liquid Glass kit, TMDB trending and search, watchlist, Pick for me, settings
 - [x] **Phase 2:** library and tracking
@@ -118,11 +124,16 @@ You can also filter by type, maximum runtime (episode length for series) and gen
   - **Where to watch** in your region (Settings → Region): stream, free, with ads, rent, buy. Data by JustWatch via TMDB
   - **More like this** row on every title
   - **Import lists** (Settings → Import lists, or the banner on Home): IMDb list/ratings exports (.csv) and Cineverse import files (.json). Every title is matched on TMDB (IMDb id first, then name + year) and you review the uncertain matches before anything is saved. IMDb ratings become stars (10 → ★5)
-- [ ] Phase 4: Stats and Year in Review
+- [x] **Phase 4:** Stats and Year in Review
+  - **Stats** tab: time watched, films, episodes, series, average rating; hours per month (films vs episodes, with a table view); your ratings; top genres; release decades; most watched series; your highest rated
+  - **Cast & crew you watch most**: actors and directors/creators across everything you've watched (titles you open load it automatically; a button loads the rest from TMDB)
+  - **Year in Review**: pick a year for your streaks, busiest month and day, top genre, first watch of the year and titles new to you. In December, Home shows a banner for it
+  - Episodes marked with *Up to here* or by the importer are stored as "seen earlier": they count in All time but don't flood your diary or a year's stats
+  - Windows installer built on GitHub Actions
 - [ ] Phase 5: Letterboxd import, backup, OneDrive and Google Drive sync, new-episode alerts
-- [ ] Phase 6: polish and installer
+- [ ] Phase 6: polish (auto-update, code signing)
 
-Updating from 0.1: the database upgrades itself on first start (schema version 2). Your watchlist and settings are kept.
+Updating: the database upgrades itself on first start (now schema version 3). Your library, watchlist and settings are kept.
 
 ### Your own lists
 

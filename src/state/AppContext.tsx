@@ -32,6 +32,9 @@ interface AppState {
   closeImport(): void;
   /** A prepared import file shipped with the app (public/import/my-lists.json) that hasn't been applied yet. */
   pendingImport: ImportFile | null;
+  /** Year to open on the Stats screen (Year in Review banner). */
+  statsYear: number | null;
+  setStatsYear(year: number | null): void;
   genres: GenreMap;
   screen: Screen;
   setScreen(s: Screen): void;
@@ -73,6 +76,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [detail, setDetail] = useState<TitleRef | null>(null);
   const [importSource, setImportSource] = useState<ImportFile | null>(null);
   const [bundledImport, setBundledImport] = useState<ImportFile | null>(null);
+  const [statsYear, setStatsYear] = useState<number | null>(null);
   const [genres, setGenres] = useState<GenreMap>({});
   const [screen, setScreen] = useState<Screen>("home");
   const [ambient, setAmbient] = useState<string | null>(null);
@@ -229,6 +233,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openImport,
       closeImport,
       pendingImport,
+      statsYear,
+      setStatsYear,
       genres,
       screen,
       setScreen,
@@ -260,6 +266,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openImport,
       closeImport,
       pendingImport,
+      statsYear,
       genres,
       screen,
       ambient,

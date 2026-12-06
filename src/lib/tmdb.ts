@@ -2,7 +2,7 @@
  * TMDB client. Accepts either a v3 "API Key" or a v4 "API Read Access Token"
  * (themoviedb.org → Settings → API). Data and images: The Movie Database (TMDB).
  */
-import type { MediaType, Provider, SeasonInput, TitleDetails, TitleInput, TitleRef, TmdbItem, WatchProviders } from "./types";
+import type { MediaType, Person, Provider, SeasonInput, TitleDetails, TitleInput, TitleRef, TmdbItem, WatchProviders } from "./types";
 import { DEMO, demoDetails, demoFullDetails, demoGenreMap, demoResolve, demoSearch, demoSeasons, demoTrending } from "./demo";
 
 const API = "https://api.themoviedb.org/3";
@@ -211,6 +211,23 @@ function pickTrailer(videos: RawFullDetails["videos"]) {
   return best ? { key: best.key, name: best.name } : null;
 }
 
+function peopleOf(d: RawFullDetails, mediaType: MediaType): Person[] {
+  const cast = (d.credits?.cast ?? []).slice(0, 10).map((c, i): Person => ({ name: c.name, role: "cast", ord: i }));
+  const makers =
+    mediaType === "movie"
+      ? (d.credits?.crew ?? []).filter((c) => c.job === "Director").map((c, i): Person => ({ name: c.name, role: "director", ord: i }))
+      : (d.created_by ?? []).map((c, i): Person => ({ name: c.name, role: "creator", ord: i }));
+  return [...cast, ...makers];
+}
+
+/** Cast and directors/creators only (used to fill Stats for titles never opened). */
+export async function peopleFor(key: string, item: { tmdbId: number; mediaType: MediaType }, language: string): Promise<Person[]> {
+  const d: RawFullDetails = DEMO
+    ? demoFullDetails({ ...item, title: "", year: null, posterPath: null, backdropPath: null })
+    : await request<RawFullDetails>(`/${item.mediaType}/${item.tmdbId}`, key, { language, append_to_response: "credits" });
+  return peopleOf(d, item.mediaType);
+}
+
 /** Everything the detail sheet shows, in one request. */
 export async function details(key: string, ref: TitleRef, language: string, region = "CH"): Promise<TitleDetails> {
   const d: RawFullDetails = DEMO
@@ -250,6 +267,7 @@ export async function details(key: string, ref: TitleRef, language: string, regi
         ? (d.credits?.crew ?? []).filter((c) => c.job === "Director").map((c) => c.name)
         : (d.created_by ?? []).map((c) => c.name),
     numberOfEpisodes: d.number_of_episodes ?? null,
+    people: peopleOf(d, ref.mediaType),
     trailer: pickTrailer(d.videos),
     providers: providers(d["watch/providers"]?.results?.[region]),
     recommendations: (d.recommendations?.results ?? [])

@@ -95,7 +95,7 @@ function Welcome() {
 }
 
 export function Home() {
-  const { settings, watchlist, library, setAmbient, genres, addToWatchlist, inWatchlist, openTitle, pendingImport, openImport } = useApp();
+  const { settings, watchlist, library, setAmbient, genres, addToWatchlist, inWatchlist, openTitle, pendingImport, openImport, setScreen, setStatsYear } = useApp();
   const [movies, setMovies] = useState<TmdbItem[]>([]);
   const [series, setSeries] = useState<TmdbItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +150,25 @@ export function Home() {
   return (
     <div className="screen-inner">
       {error && <div className="banner glass error">{error}</div>}
+
+      {new Date().getMonth() === 11 && library.some((i) => i.lastActivity.startsWith(String(new Date().getFullYear()))) && (
+        <div className="import-banner glass review-banner">
+          <Icon name="stats" size={22} />
+          <div>
+            <strong>Your {new Date().getFullYear()} in review is ready</strong>
+            <span className="muted-small">Hours watched, your streaks, busiest month and favourites of the year.</span>
+          </div>
+          <button
+            className="btn accent"
+            onClick={() => {
+              setStatsYear(new Date().getFullYear());
+              setScreen("stats");
+            }}
+          >
+            See my year
+          </button>
+        </div>
+      )}
 
       {pendingImport && (
         <div className="import-banner glass">

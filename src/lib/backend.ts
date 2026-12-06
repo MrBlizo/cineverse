@@ -5,7 +5,7 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { previewBackend } from "./previewStore";
-import type { DiaryRow, LibraryItem, SeasonInput, Status, TitleInput, TitleState, WatchItem } from "./types";
+import type { DiaryRow, LibraryItem, Person, SeasonInput, StatsData, Status, TitleInput, TitleState, WatchItem } from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -28,6 +28,8 @@ export interface Backend {
   entrySave(titleId: number, status: Status, rating: number | null, notes: string | null): Promise<TitleState>;
   libraryList(): Promise<LibraryItem[]>;
   diaryList(limit?: number): Promise<DiaryRow[]>;
+  statsData(): Promise<StatsData>;
+  peopleSync(titleId: number, people: Person[]): Promise<void>;
 }
 
 const tauriBackend: Backend = {
@@ -50,6 +52,8 @@ const tauriBackend: Backend = {
   entrySave: (titleId, status, rating, notes) => invoke("entry_save", { titleId, status, rating, notes }),
   libraryList: () => invoke("library_list"),
   diaryList: (limit) => invoke("diary_list", { limit: limit ?? null }),
+  statsData: () => invoke("stats_data"),
+  peopleSync: (titleId, people) => invoke("people_sync", { titleId, people }),
 };
 
 export const backend: Backend = isTauri ? tauriBackend : previewBackend;

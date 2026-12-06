@@ -240,7 +240,7 @@ export function Settings() {
 
       <section className="card glass about">
         <h2>About</h2>
-        <p>Cineverse 0.3.0 · Phase 3</p>
+        <p>Cineverse 0.4.0 · Phase 4</p>
         <p className="muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
         <p className="muted">Streaming availability is provided by JustWatch.</p>
       </section>

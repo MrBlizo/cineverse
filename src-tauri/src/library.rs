@@ -395,13 +395,14 @@ pub fn season_set_watched(conn: &Connection, title_id: i64, season: i64, watched
 }
 
 /// "I've seen everything up to here": marks all aired episodes before and
-/// including the given one (specials excluded).
+/// including the given one (specials excluded). These viewings happened at
+/// some earlier, unknown time, so they are stored as backfill (no diary date).
 pub fn mark_up_to(conn: &Connection, title_id: i64, season: i64, episode: i64) -> rusqlite::Result<()> {
     let tx = conn.unchecked_transaction()?;
     tx.execute(
         &format!(
-            "INSERT INTO episode_watches (episode_id)
-             SELECT e.id FROM episodes e JOIN seasons s ON s.id = e.season_id
+            "INSERT INTO episode_watches (episode_id, backfill)
+             SELECT e.id, 1 FROM episodes e JOIN seasons s ON s.id = e.season_id
              WHERE s.title_id = ?1 AND s.season_number > 0 AND {AIRED}
                AND (s.season_number < ?2 OR (s.season_number = ?2 AND e.episode_number <= ?3))
                AND NOT EXISTS (SELECT 1 FROM episode_watches w WHERE w.episode_id = e.id)"
@@ -558,6 +559,7 @@ pub fn diary(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<DiaryRow>> {
                 MAX(w.id) AS ord
          FROM episode_watches w JOIN episodes e ON e.id = w.episode_id
          JOIN seasons s ON s.id = e.season_id JOIN titles t ON t.id = s.title_id
+         WHERE w.backfill = 0
          GROUP BY t.id, date(w.watched_at)
          ORDER BY day DESC, ord DESC
          LIMIT ?1",
@@ -581,6 +583,135 @@ pub fn diary(conn: &Connection, limit: i64) -> rusqlite::Result<Vec<DiaryRow>> {
         })
     })?;
     rows.collect()
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatTitle {
+    pub id: i64,
+    pub tmdb_id: i64,
+    pub media_type: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub runtime: Option<i64>,
+    pub genres: Vec<String>,
+    pub poster_path: Option<String>,
+    pub backdrop_path: Option<String>,
+    pub status: String,
+    pub rating: Option<f64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovieView {
+    pub title_id: i64,
+    pub day: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpisodeView {
+    pub title_id: i64,
+    /// None for backfilled viewings (date unknown).
+    pub day: Option<String>,
+    pub runtime: Option<i64>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Person {
+    pub name: String,
+    pub role: String,
+    pub ord: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonCredit {
+    pub title_id: i64,
+    pub name: String,
+    pub role: String,
+}
+
+/// Raw material for the Stats screen; the aggregation runs in the UI
+/// (src/lib/stats.ts) so the browser preview shares the same code.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StatsData {
+    pub titles: Vec<StatTitle>,
+    pub movie_views: Vec<MovieView>,
+    pub episode_views: Vec<EpisodeView>,
+    pub people: Vec<PersonCredit>,
+    pub people_synced: Vec<i64>,
+}
+
+pub fn stats_data(conn: &Connection) -> rusqlite::Result<StatsData> {
+    let titles = conn
+        .prepare(
+            "SELECT t.id, t.tmdb_id, t.media_type, t.title, t.year, t.runtime, t.genres,
+                    t.poster_path, t.backdrop_path, le.status, le.rating
+             FROM library_entries le JOIN titles t ON t.id = le.title_id",
+        )?
+        .query_map([], |r| {
+            let genres: String = r.get(6)?;
+            Ok(StatTitle {
+                id: r.get(0)?,
+                tmdb_id: r.get(1)?,
+                media_type: r.get(2)?,
+                title: r.get(3)?,
+                year: r.get(4)?,
+                runtime: r.get(5)?,
+                genres: serde_json::from_str(&genres).unwrap_or_default(),
+                poster_path: r.get(7)?,
+                backdrop_path: r.get(8)?,
+                status: r.get(9)?,
+                rating: r.get(10)?,
+            })
+        })?
+        .collect::<rusqlite::Result<_>>()?;
+    let movie_views = conn
+        .prepare("SELECT title_id, watched_on FROM watch_log")?
+        .query_map([], |r| Ok(MovieView { title_id: r.get(0)?, day: r.get(1)? }))?
+        .collect::<rusqlite::Result<_>>()?;
+    let episode_views = conn
+        .prepare(
+            "SELECT s.title_id, CASE WHEN w.backfill = 0 THEN date(w.watched_at) END,
+                    COALESCE(e.runtime, t.runtime)
+             FROM episode_watches w JOIN episodes e ON e.id = w.episode_id
+             JOIN seasons s ON s.id = e.season_id JOIN titles t ON t.id = s.title_id
+             WHERE s.season_number > 0",
+        )?
+        .query_map([], |r| Ok(EpisodeView { title_id: r.get(0)?, day: r.get(1)?, runtime: r.get(2)? }))?
+        .collect::<rusqlite::Result<_>>()?;
+    let people = conn
+        .prepare("SELECT title_id, name, role FROM title_people")?
+        .query_map([], |r| Ok(PersonCredit { title_id: r.get(0)?, name: r.get(1)?, role: r.get(2)? }))?
+        .collect::<rusqlite::Result<_>>()?;
+    let people_synced = conn
+        .prepare("SELECT title_id FROM title_people_synced")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(StatsData { titles, movie_views, episode_views, people, people_synced })
+}
+
+/// Replaces the stored cast and crew of one title.
+pub fn people_sync(conn: &Connection, title_id: i64, people: &[Person]) -> rusqlite::Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute("DELETE FROM title_people WHERE title_id = ?1", params![title_id])?;
+    {
+        let mut ins = tx.prepare(
+            "INSERT OR IGNORE INTO title_people (title_id, name, role, ord) VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        for p in people.iter().filter(|p| matches!(p.role.as_str(), "cast" | "director" | "creator")) {
+            ins.execute(params![title_id, p.name, p.role, p.ord])?;
+        }
+    }
+    tx.execute(
+        "INSERT INTO title_people_synced (title_id) VALUES (?1)
+         ON CONFLICT(title_id) DO UPDATE SET synced_at = datetime('now')",
+        params![title_id],
+    )?;
+    tx.commit()
 }
 
 #[cfg(test)]
@@ -700,6 +831,75 @@ mod tests {
         log_delete(&conn, s.log[0].id).unwrap();
         assert_eq!(title_state(&conn, id).unwrap().entry.unwrap().status, "planned");
         assert_eq!(log_delete(&conn, 999).unwrap(), None);
+    }
+
+    #[test]
+    fn backfill_stays_out_of_diary_and_stats_data_is_complete() {
+        let conn = mem();
+        let id = title(&conn, "tv", Some("Returning Series"));
+        series_sync(&conn, id, &seasons()).unwrap();
+        mark_up_to(&conn, id, 1, 3).unwrap();
+        episode_set_watched(&conn, id, 2, 1, true).unwrap();
+        let d = diary(&conn, 10).unwrap();
+        assert_eq!(d.len(), 1, "only the single dated episode is in the diary");
+        assert_eq!(d[0].episode_count, 1);
+        let s = stats_data(&conn).unwrap();
+        assert_eq!(s.episode_views.len(), 4);
+        assert_eq!(s.episode_views.iter().filter(|v| v.day.is_none()).count(), 3);
+        people_sync(
+            &conn,
+            id,
+            &[
+                Person { name: "A".into(), role: "cast".into(), ord: 0 },
+                Person { name: "A".into(), role: "cast".into(), ord: 1 },
+                Person { name: "B".into(), role: "creator".into(), ord: 0 },
+                Person { name: "C".into(), role: "grip".into(), ord: 0 },
+            ],
+        )
+        .unwrap();
+        let s = stats_data(&conn).unwrap();
+        assert_eq!(s.people.len(), 2, "duplicates and unknown roles are dropped");
+        assert_eq!(s.people_synced, vec![id]);
+    }
+
+    #[test]
+    fn migration_marks_bulk_ticks_as_backfill() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        // Build a v2 database with 25 episodes ticked in the same second and one ticked alone.
+        for sql in &db::MIGRATIONS[..2] {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 2).unwrap();
+        conn.execute_batch(
+            "INSERT INTO titles (id, tmdb_id, media_type, title) VALUES (1, 1, 'tv', 'T');
+             INSERT INTO seasons (id, title_id, season_number) VALUES (1, 1, 1);",
+        )
+        .unwrap();
+        for n in 1..=26 {
+            conn.execute("INSERT INTO episodes (id, season_id, episode_number) VALUES (?1, 1, ?1)", params![n]).unwrap();
+        }
+        for n in 1..=25 {
+            conn.execute("INSERT INTO episode_watches (episode_id, watched_at) VALUES (?1, '2026-12-06 20:00:00')", params![n]).unwrap();
+        }
+        conn.execute("INSERT INTO episode_watches (episode_id, watched_at) VALUES (26, '2026-12-06 21:00:00')", []).unwrap();
+        // An import run: 5 short series, 2 episodes each, within one minute.
+        for t in 2..=6 {
+            conn.execute("INSERT INTO titles (id, tmdb_id, media_type, title) VALUES (?1, ?1, 'tv', 'S')", params![t]).unwrap();
+            conn.execute("INSERT INTO seasons (id, title_id, season_number) VALUES (?1, ?1, 1)", params![t]).unwrap();
+            for n in 1..=2 {
+                let ep = t * 100 + n;
+                conn.execute("INSERT INTO episodes (id, season_id, episode_number) VALUES (?1, ?2, ?3)", params![ep, t, n]).unwrap();
+                conn.execute(
+                    "INSERT INTO episode_watches (episode_id, watched_at) VALUES (?1, ?2)",
+                    params![ep, format!("2026-12-06 22:15:{:02}", t * 5)],
+                )
+                .unwrap();
+            }
+        }
+        db::migrate(&conn).unwrap();
+        let backfilled: i64 = conn.query_row("SELECT COUNT(*) FROM episode_watches WHERE backfill = 1", [], |r| r.get(0)).unwrap();
+        assert_eq!(backfilled, 25 + 10, "bulk same-second ticks and the import minute are backfill; the lone tick isn't");
     }
 
     #[test]

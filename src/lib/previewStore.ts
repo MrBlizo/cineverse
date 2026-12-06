@@ -7,6 +7,8 @@ import type { Backend } from "./backend";
 import type {
   DiaryRow,
   EntryState,
+  Person,
+  StatsData,
   LibraryItem,
   NextEpisode,
   SeasonInput,
@@ -22,7 +24,7 @@ interface PEpisode {
   name: string | null;
   airDate: string | null;
   runtime: number | null;
-  watches: string[];
+  watches: { at: string; backfill: boolean }[];
 }
 interface PSeason {
   seasonNumber: number;
@@ -38,6 +40,7 @@ interface PTitle extends TitleInput {
   entry: (EntryState & { updatedAt: string }) | null;
   log: { id: number; watchedOn: string; rating: number | null; note: string | null; isRewatch: boolean }[];
   lastSkippedAt: string | null;
+  people?: Person[];
 }
 interface PStore {
   settings: Record<string, string>;
@@ -45,7 +48,7 @@ interface PStore {
   nextId: number;
 }
 
-const KEY = "cineverse.preview";
+const KEY = "cineverse.preview.v2";
 const now = () => new Date().toISOString().slice(0, 19).replace("T", " ");
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -121,7 +124,7 @@ function state(t: PTitle): TitleState {
         runtime: e.runtime,
         aired: aired(e),
         watchCount: e.watches.length,
-        lastWatchedAt: e.watches.at(-1) ?? null,
+        lastWatchedAt: e.watches.at(-1)?.at ?? null,
       })),
     })),
     log: [...t.log].sort((x, y) => y.watchedOn.localeCompare(x.watchedOn) || y.id - x.id),
@@ -216,7 +219,7 @@ export const previewBackend: Backend = {
       const t = byId(s, id);
       const ep = t.seasons.find((x) => x.seasonNumber === season)?.episodes.find((x) => x.episodeNumber === episode);
       if (!ep) throw new Error(`Season ${season} episode ${episode} isn't in the local episode list yet.`);
-      ep.watches = watched ? (ep.watches.length ? ep.watches : [now()]) : [];
+      ep.watches = watched ? (ep.watches.length ? ep.watches : [{ at: now(), backfill: false }]) : [];
       reconcile(t);
       return state(t);
     });
@@ -226,7 +229,7 @@ export const previewBackend: Backend = {
       const t = byId(s, id);
       for (const ep of t.seasons.find((x) => x.seasonNumber === season)?.episodes ?? []) {
         if (!watched) ep.watches = [];
-        else if (aired(ep) && !ep.watches.length) ep.watches = [now()];
+        else if (aired(ep) && !ep.watches.length) ep.watches = [{ at: now(), backfill: false }];
       }
       reconcile(t);
       return state(t);
@@ -237,7 +240,7 @@ export const previewBackend: Backend = {
       const t = byId(s, id);
       for (const { s: se, e } of mainEpisodes(t)) {
         const before = se.seasonNumber < season || (se.seasonNumber === season && e.episodeNumber <= episode);
-        if (before && aired(e) && !e.watches.length) e.watches = [now()];
+        if (before && aired(e) && !e.watches.length) e.watches = [{ at: now(), backfill: true }];
       }
       reconcile(t);
       return state(t);
@@ -278,7 +281,7 @@ export const previewBackend: Backend = {
       .map<LibraryItem>((t) => {
         const c = counts(t);
         const episodeMinutes = mainEpisodes(t).reduce((m, { e }) => m + e.watches.length * (e.runtime ?? t.runtime ?? 0), 0);
-        const activity = [t.entry!.updatedAt, ...t.log.map((l) => l.watchedOn), ...mainEpisodes(t).flatMap(({ e }) => e.watches)].sort().at(-1)!;
+        const activity = [t.entry!.updatedAt, ...t.log.map((l) => l.watchedOn), ...mainEpisodes(t).flatMap(({ e }) => e.watches.map((w) => w.at))].sort().at(-1)!;
         return {
           id: t.id,
           tmdbId: t.tmdbId,
@@ -308,8 +311,8 @@ export const previewBackend: Backend = {
         rows.push({ kind: "movie", logId: l.id, titleId: t.id, tmdbId: t.tmdbId, mediaType: t.mediaType, title: t.title, posterPath: t.posterPath, day: l.watchedOn, rating: l.rating, note: l.note, isRewatch: l.isRewatch, episodeCount: 0, firstEpisode: null, lastEpisode: null });
       const byDay = new Map<string, string[]>();
       for (const { s, e } of t.seasons.flatMap((s) => s.episodes.map((e) => ({ s, e }))))
-        for (const w of e.watches) {
-          const d = w.slice(0, 10);
+        for (const w of e.watches.filter((x) => !x.backfill)) {
+          const d = w.at.slice(0, 10);
           byDay.set(d, [...(byDay.get(d) ?? []), episodeCode(s.seasonNumber, e.episodeNumber)]);
         }
       for (const [day, codes] of byDay) {
@@ -318,5 +321,34 @@ export const previewBackend: Backend = {
       }
     }
     return rows.sort((a, b) => b.day.localeCompare(a.day)).slice(0, limit);
+  },
+  async statsData(): Promise<StatsData> {
+    const titles = load().titles.filter((t) => t.entry);
+    return {
+      titles: titles.map((t) => ({
+        id: t.id,
+        tmdbId: t.tmdbId,
+        mediaType: t.mediaType,
+        title: t.title,
+        year: t.year,
+        runtime: t.runtime,
+        genres: t.genres,
+        posterPath: t.posterPath,
+        backdropPath: t.backdropPath,
+        status: t.entry!.status,
+        rating: t.entry!.rating,
+      })),
+      movieViews: titles.flatMap((t) => t.log.map((l) => ({ titleId: t.id, day: l.watchedOn }))),
+      episodeViews: titles.flatMap((t) =>
+        mainEpisodes(t).flatMap(({ e }) => e.watches.map((w) => ({ titleId: t.id, day: w.backfill ? null : w.at.slice(0, 10), runtime: e.runtime ?? t.runtime }))),
+      ),
+      people: titles.flatMap((t) => (t.people ?? []).map((p) => ({ titleId: t.id, name: p.name, role: p.role }))),
+      peopleSynced: titles.filter((t) => t.people).map((t) => t.id),
+    };
+  },
+  async peopleSync(id, people) {
+    mutate((s) => {
+      byId(s, id).people = people;
+    });
   },
 };

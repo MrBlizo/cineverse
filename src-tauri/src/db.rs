@@ -7,7 +7,7 @@ use std::path::Path;
 
 /// Each entry upgrades the schema by one version (tracked in `PRAGMA user_version`).
 /// Never edit a released migration: append a new one instead.
-const MIGRATIONS: &[&str] = &[r#"
+pub(crate) const MIGRATIONS: &[&str] = &[r#"
 CREATE TABLE titles (
     id            INTEGER PRIMARY KEY,
     tmdb_id       INTEGER NOT NULL,
@@ -105,6 +105,38 @@ ALTER TABLE titles ADD COLUMN vote_average REAL;
 CREATE INDEX idx_episode_watches_episode ON episode_watches(episode_id);
 CREATE INDEX idx_watch_log_title ON watch_log(title_id, watched_on);
 CREATE INDEX idx_seasons_title ON seasons(title_id, season_number);
+"#, r#"
+ALTER TABLE episode_watches ADD COLUMN backfill INTEGER NOT NULL DEFAULT 0;
+-- Episodes ticked 20+ at the same second for one series were bulk-marked
+-- (import or "up to here"): their date is unknown, so keep them out of the diary.
+UPDATE episode_watches SET backfill = 1 WHERE id IN (
+    SELECT w.id FROM episode_watches w
+    JOIN episodes e ON e.id = w.episode_id
+    JOIN seasons s ON s.id = e.season_id
+    WHERE (s.title_id, w.watched_at) IN (
+        SELECT s2.title_id, w2.watched_at FROM episode_watches w2
+        JOIN episodes e2 ON e2.id = w2.episode_id
+        JOIN seasons s2 ON s2.id = e2.season_id
+        GROUP BY s2.title_id, w2.watched_at
+        HAVING COUNT(*) >= 20));
+-- A minute in which 5+ different series got episodes ticked was an import run.
+UPDATE episode_watches SET backfill = 1 WHERE strftime('%Y-%m-%d %H:%M', watched_at) IN (
+    SELECT strftime('%Y-%m-%d %H:%M', w.watched_at) FROM episode_watches w
+    JOIN episodes e ON e.id = w.episode_id
+    JOIN seasons s ON s.id = e.season_id
+    GROUP BY 1
+    HAVING COUNT(DISTINCT s.title_id) >= 5);
+CREATE TABLE title_people (
+    title_id INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
+    name     TEXT    NOT NULL,
+    role     TEXT    NOT NULL CHECK (role IN ('cast', 'director', 'creator')),
+    ord      INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (title_id, role, name)
+);
+CREATE TABLE title_people_synced (
+    title_id  INTEGER PRIMARY KEY REFERENCES titles(id) ON DELETE CASCADE,
+    synced_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 "#];
 
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
