@@ -188,7 +188,7 @@ function Season({
                 {e.runtime ? ` · ${e.runtime} min` : ""}
               </span>
               {e.aired && season.seasonNumber > 0 && (
-                <button className="link up-to" onClick={() => onUpTo(e.episodeNumber)} title="Mark every episode up to this one as watched">
+                <button className="link up-to" onClick={() => onUpTo(e.episodeNumber)} title="Mark every episode up to this one as seen earlier (they won't be added to your diary)">
                   Up to here
                 </button>
               )}
@@ -225,6 +225,7 @@ export function TitleSheet({ titleRef }: { titleRef: TitleRef }) {
         const st = await backend.titleOpen(d ? toInput(d) : refInput(titleRef));
         if (!live) return;
         setState(st);
+        if (d?.people.length) backend.peopleSync(st.titleId, d.people).catch(() => undefined);
         setNotes(st.entry?.notes ?? "");
         if (d && isTv && d.seasons.length) {
           setSyncing(true);

@@ -32,6 +32,10 @@
 
   --movie: #7cc4ff;
   --tv: #ffb86b;
+
+  /* Chart series (validated pair, dark surface): films, episodes */
+  --viz-1: #9887ef;
+  --viz-2: #00a888;
 }
 
 [data-theme="light"] {
@@ -66,6 +70,10 @@
 
   --movie: #1f7fd6;
   --tv: #c46a00;
+
+  /* Chart series (validated pair, light surface; aqua < 3:1 so charts carry a legend, tooltips and a table view) */
+  --viz-1: #6a4ce2;
+  --viz-2: #00b894;
 }
 
 :root {

@@ -7,10 +7,10 @@ import { TabBar } from "./components/TabBar";
 import { TitleBar } from "./components/TitleBar";
 import { TitleSheet } from "./components/TitleSheet";
 import { Toasts } from "./components/Toasts";
-import { ComingSoon } from "./screens/ComingSoon";
 import { Library } from "./screens/Library";
 import { Home } from "./screens/Home";
 import { Settings } from "./screens/Settings";
+import { Stats } from "./screens/Stats";
 import { Watchlist } from "./screens/Watchlist";
 import { useApp } from "./state/AppContext";
 
@@ -47,8 +47,10 @@ export function App() {
             <Settings />
           ) : screen === "library" ? (
             <Library />
+          ) : screen === "stats" ? (
+            <Stats />
           ) : (
-            <ComingSoon which="stats" />
+            <Home />
           ))}
       </main>
       <TabBar />

@@ -76,6 +76,8 @@ export interface Trailer {
 
 /** Full TMDB details for the detail sheet. */
 export interface TitleDetails extends TitleInput {
+  /** Cast (top billed) and directors/creators, for Stats. */
+  people: Person[];
   tagline: string;
   seasons: SeasonSummary[];
   cast: CastMember[];
@@ -202,6 +204,37 @@ export interface DiaryRow {
   episodeCount: number;
   firstEpisode: string | null;
   lastEpisode: string | null;
+}
+
+export interface StatTitle {
+  id: number;
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  year: number | null;
+  runtime: number | null;
+  genres: string[];
+  posterPath: string | null;
+  backdropPath: string | null;
+  status: Status;
+  rating: number | null;
+}
+
+export type PersonRole = "cast" | "director" | "creator";
+
+export interface Person {
+  name: string;
+  role: PersonRole;
+  ord: number;
+}
+
+export interface StatsData {
+  titles: StatTitle[];
+  movieViews: { titleId: number; day: string }[];
+  /** `day` is null for episodes marked as seen earlier (import, "Up to here"). */
+  episodeViews: { titleId: number; day: string | null; runtime: number | null }[];
+  people: { titleId: number; name: string; role: PersonRole }[];
+  peopleSynced: number[];
 }
 
 export const episodeCode = (s: number, e: number) => `S${String(s).padStart(2, "0")}E${String(e).padStart(2, "0")}`;
