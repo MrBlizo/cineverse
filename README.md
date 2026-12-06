@@ -36,7 +36,7 @@ Once the window opens, go to **Settings**, paste your TMDB key and click **Save 
 npm run tauri build
 ```
 
-The installer is written to `src-tauri\target\release\bundle\nsis\Cineverse_0.1.0_x64-setup.exe`.
+The installer is written to `src-tauri\target\release\bundle\nsis\Cineverse_<version>_x64-setup.exe`.
 
 ## 4. Preview the design in a browser (no Rust needed)
 
@@ -136,4 +136,4 @@ Updating from 0.1: the database upgrades itself on first start (schema version 2
 
 This product uses the TMDB API but is not endorsed or certified by TMDB. The notice is on the About section in Settings.
 
-The app is for personal, local use only.
+The app is for personal use. The code lives in a private GitHub repository (MrBlizo/cineverse); your library database and personal lists never leave your computer.
