@@ -35,6 +35,17 @@ fn max_schema() -> i64 {
     db::MIGRATIONS.len() as i64
 }
 
+/// Opens the folder with cineverse.db (and the safety copies) in the file manager.
+#[tauri::command]
+fn open_data_dir(db: State<Db>) -> CmdResult<()> {
+    tauri_plugin_opener::open_path(&db.dir, None::<&str>).map_err(|e| {
+        format!(
+            "Couldn't open the data folder {}: {e}. Open it yourself in File Explorer.",
+            db.dir.display()
+        )
+    })
+}
+
 #[tauri::command]
 fn backup_save(db: State<Db>, path: String) -> CmdResult<()> {
     db.with_raw(|c| backup::backup_to_file(c, &PathBuf::from(&path)))
@@ -317,6 +328,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            open_data_dir,
             get_settings,
             set_setting,
             watchlist_list,

@@ -36,6 +36,8 @@ export interface Backend {
   backupInspect(path: string): Promise<BackupInfo>;
   /** Returns the path of the safety copy made before restoring. */
   backupRestore(path: string): Promise<string>;
+  /** Opens the folder that holds the library database in File Explorer. */
+  openDataDir(): Promise<void>;
 }
 
 const tauriBackend: Backend = {
@@ -65,6 +67,7 @@ const tauriBackend: Backend = {
   backupList: (dir) => invoke("backup_list", { dir }),
   backupInspect: (path) => invoke("backup_inspect", { path }),
   backupRestore: (path) => invoke("backup_restore", { path }),
+  openDataDir: () => invoke("open_data_dir"),
 };
 
 export const backend: Backend = isTauri ? tauriBackend : previewBackend;

@@ -355,6 +355,7 @@ export const previewBackend: Backend = {
   backupList: async () => [],
   backupInspect: notInPreview,
   backupRestore: notInPreview,
+  openDataDir: notInPreview,
   async peopleSync(id, people) {
     mutate((s) => {
       byId(s, id).people = people;
