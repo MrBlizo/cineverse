@@ -1,6 +1,6 @@
 [package]
 name = "cineverse"
-version = "0.6.0"
+version = "0.6.1"
 description = "Cineverse: a Liquid Glass tracker for the movies and series you watch"
 authors = ["Ibrahim (MrBlizo)"]
 edition = "2021"

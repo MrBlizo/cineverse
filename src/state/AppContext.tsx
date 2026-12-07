@@ -5,7 +5,7 @@ import { checkNewEpisodes, describe, localToday } from "../lib/alerts";
 import { importId } from "../lib/importer";
 import { DEMO } from "../lib/demo";
 import { notify } from "../lib/system";
-import { checkForUpdate, installUpdate, type UpdateInfo, type UpdateProgress } from "../lib/updates";
+import { checkForUpdate, currentVersion, installUpdate, type UpdateInfo, type UpdateProgress } from "../lib/updates";
 import { DEFAULT_SETTINGS, type ImportFile, type LibraryItem, type Settings, type TitleRef, type TmdbItem, type WatchItem } from "../lib/types";
 
 export type Screen = "home" | "library" | "watchlist" | "stats" | "settings";
@@ -340,6 +340,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
       );
     }
   }, [settings.backupDir, toast]);
+
+  // After an update: say so once, on the first start of the new version.
+  const announced = useRef(false);
+  useEffect(() => {
+    if (!ready || !isTauri || announced.current) return;
+    announced.current = true;
+    currentVersion()
+      .then((v) => {
+        const previous = settings.lastRunVersion;
+        if (previous && previous !== v) {
+          toast(`Cineverse was updated to ${v}. Release notes are in Settings → Updates.`);
+          setUpdate(null);
+        }
+        if (previous !== v) updateSetting("lastRunVersion", v);
+      })
+      .catch(() => undefined);
+  }, [ready, settings.lastRunVersion, toast, updateSetting]);
 
   // Browser preview only (?demo=1&update): show the update card with a fake version.
   useEffect(() => {

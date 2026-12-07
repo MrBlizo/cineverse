@@ -503,6 +503,17 @@ export function Settings() {
           <button className="link" onClick={() => openExternal(REPO_URL)}>
             GitHub
           </button>
+          {isTauri && (
+            <>
+              {" · "}
+              <button
+                className="link"
+                onClick={() => backend.openDataDir().catch((e) => toast(String(e), "error"))}
+              >
+                Open data folder
+              </button>
+            </>
+          )}
         </p>
         <p className="muted">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
         <p className="muted">Streaming availability is provided by JustWatch.</p>

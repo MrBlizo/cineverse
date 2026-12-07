@@ -299,6 +299,8 @@ export interface Settings {
   autoUpdate: boolean;
   /** ISO timestamp of the last update check. */
   updateLastCheck: string;
+  /** Version that ran last time; a different one at start-up means an update was installed. */
+  lastRunVersion: string;
 }
 
 export interface BackupInfo {
@@ -327,4 +329,5 @@ export const DEFAULT_SETTINGS: Settings = {
   alertsLastCheck: "",
   autoUpdate: true,
   updateLastCheck: "",
+  lastRunVersion: "",
 };

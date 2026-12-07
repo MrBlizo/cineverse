@@ -152,6 +152,7 @@ You can also filter by type, maximum runtime (episode length for series) and gen
   - **Keyboard shortcuts**: Ctrl+K search, Ctrl+P Pick for me, Ctrl+1–5 tabs, Ctrl+, Settings, Esc closes (list in Settings)
   - A crash in one screen or sheet shows a message with *Try again* instead of a blank window
   - No browser right-click menu outside text fields
+  - After an update, the first start says which version you're on now; Settings → About has *Open data folder*
   - Code signing: not done on purpose. A Windows code-signing certificate costs money and Microsoft's Artifact Signing is only open to individuals in the US and Canada, so the SmartScreen prompt stays
 
 Updating: the database upgrades itself on first start (schema version 3). After pulling a new version for `tauri dev`, run `npm.cmd install` once (new packages). Your library, watchlist and settings are kept.
