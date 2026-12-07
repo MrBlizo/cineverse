@@ -295,6 +295,10 @@ export interface Settings {
   alerts: boolean;
   /** YYYY-MM-DD: episodes that aired after this day are "new". */
   alertsLastCheck: string;
+  /** Look for a new version of Cineverse at start-up (at most once a day). */
+  autoUpdate: boolean;
+  /** ISO timestamp of the last update check. */
+  updateLastCheck: string;
 }
 
 export interface BackupInfo {
@@ -321,4 +325,6 @@ export const DEFAULT_SETTINGS: Settings = {
   lastBackupAt: "",
   alerts: true,
   alertsLastCheck: "",
+  autoUpdate: true,
+  updateLastCheck: "",
 };
