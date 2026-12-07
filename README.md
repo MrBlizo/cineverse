@@ -40,7 +40,7 @@ Once the window opens, go to **Settings**, paste your TMDB key and click **Save 
 npm.cmd run tauri build
 ```
 
-Local builds also produce signed update files, so they need the update key from step 4 in the environment (`$env:TAURI_SIGNING_PRIVATE_KEY = Get-Content -Raw "$HOME\.tauri\cineverse.key"` and `$env:TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). `tauri dev` doesn't need it.
+Local builds also produce signed update files, so they need the update key from step 4 in the environment: `$env:TAURI_SIGNING_PRIVATE_KEY = "$HOME\.tauri\cineverse.key"`. `tauri dev` doesn't need it.
 
 The installer is written to `src-tauri\target\release\bundle\nsis\Cineverse_<version>_x64-setup.exe`.
 
@@ -52,7 +52,7 @@ From 0.6.0 on, the installed app updates itself. Once a day at start-up it reads
 
 To publish an update: bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, merge, then create a Release with a new tag `vX.Y.Z`. The workflow signs the installer and uploads `latest.json`.
 
-The private key (`$HOME\.tauri\cineverse.key`) and its password live only on your PC and in the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Keep a copy: without it, installed copies can't verify new versions and you'd have to reinstall by hand once with a new key.
+The private key (`$HOME\.tauri\cineverse.key`, no password) lives only on your PC and in the repository secret `TAURI_SIGNING_PRIVATE_KEY`. Keep a backup of it, for example in a password manager: without it, installed copies can't verify new versions and you'd have to reinstall by hand once with a new key. If you ever give the key a password, also add it as the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
 ## 5. Preview the design in a browser (no Rust needed)
 
