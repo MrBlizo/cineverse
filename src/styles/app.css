@@ -2666,3 +2666,332 @@ kbd {
     animation: none;
   }
 }
+
+/* ───────────── 0.7.0: remove + undo, replace, lists, select mode ───────────── */
+
+.toast.has-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-right: 8px;
+  pointer-events: auto;
+}
+.toast-action {
+  border: 0;
+  padding: 6px 14px;
+  border-radius: 12px;
+  font: inherit;
+  font-weight: 700;
+  color: white;
+  background: var(--accent-grad);
+  cursor: pointer;
+}
+
+.btn.danger {
+  color: var(--danger);
+}
+.btn.danger-solid {
+  color: white;
+  background: linear-gradient(135deg, #e0435a, #c22f56);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 10px 24px -12px rgba(224, 67, 90, 0.9);
+}
+.btn.on {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.confirm-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+.sheet-section .confirm,
+.list-detail .confirm {
+  box-shadow: inset 3px 0 0 var(--danger), inset 0 0 0 1px var(--glass-rim-lo);
+}
+
+/* Your lists (title sheet) */
+.list-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.chip-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 15px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--glass-tint-strong);
+  box-shadow: inset 0 0 0 1px var(--glass-rim-lo);
+  cursor: pointer;
+  transition: transform 0.3s var(--spring), background 0.2s;
+}
+.chip-toggle:hover:not(:disabled) {
+  transform: scale(1.04);
+}
+.chip-toggle.on {
+  color: white;
+  background: var(--accent-grad);
+  box-shadow: none;
+}
+.chip-toggle.add {
+  color: var(--text-2);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.new-list,
+.replace-search {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.new-list .input,
+.replace-search .input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 14px;
+}
+
+/* Manage (title sheet) */
+.manage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.replace {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 18px;
+}
+.replace p {
+  margin: 0;
+}
+.replace-search .round {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+.replace .confirm-actions .btn {
+  flex: 1 1 auto;
+  justify-content: center;
+}
+.replace .warn {
+  color: var(--star);
+}
+.replace-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 300px;
+  overflow: auto;
+}
+.replace-option {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px 6px 6px;
+  border: 0;
+  border-radius: 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--hairline);
+  cursor: pointer;
+}
+.replace-option > span:nth-child(2) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.replace-option strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.replace-option .thumb {
+  width: 38px;
+  height: 57px;
+}
+.replace-option.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  background: var(--glass-tint-strong);
+}
+
+/* Library: select mode */
+.poster.selectable::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  transition: box-shadow 0.2s;
+}
+.poster.selected::after {
+  box-shadow: inset 0 0 0 3px var(--accent), inset 0 0 0 200px rgba(110, 90, 255, 0.18);
+}
+.select-badge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: white;
+  background: rgba(20, 20, 30, 0.45);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85);
+}
+.poster.selected .select-badge {
+  background: var(--accent-grad);
+  box-shadow: none;
+}
+.poster.selectable .type-chip {
+  opacity: 0;
+}
+.selection-bar {
+  position: sticky;
+  bottom: calc(var(--dock-h) + 30px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 22px auto 0;
+  padding: 10px 12px 10px 20px;
+  border-radius: 24px;
+  font-size: 13.5px;
+  animation: pop-in 0.45s var(--spring) both;
+}
+.selection-bar > span {
+  max-width: 520px;
+}
+
+/* Library: lists */
+.list-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 20px;
+}
+.list-card {
+  display: grid;
+  gap: 4px;
+  padding: 12px 12px 14px;
+  border: 0;
+  border-radius: 22px;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+  transition: transform 0.35s var(--spring);
+}
+.list-card:hover {
+  transform: translateY(-3px);
+}
+.list-card.editing {
+  cursor: default;
+  align-content: start;
+}
+.list-card.editing:hover {
+  transform: none;
+}
+.list-card.editing .input {
+  height: 38px;
+  padding: 0 14px;
+  margin-bottom: 6px;
+}
+.list-card strong {
+  margin-top: 6px;
+  font-size: 15px;
+}
+.list-cover {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
+  gap: 3px;
+  aspect-ratio: 4 / 3;
+  border-radius: 14px;
+  overflow: hidden;
+  place-items: center;
+  color: var(--text-2);
+  background: var(--glass-tint-strong);
+}
+.list-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.list-cover.n0 {
+  display: grid;
+  grid-template: 1fr / 1fr;
+}
+.list-cover.n1 img {
+  grid-area: 1 / 1 / 3 / 3;
+}
+.list-cover.n2 img {
+  grid-row: span 2;
+}
+.list-cover.n3 img:first-child {
+  grid-row: span 2;
+}
+.list-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.list-head h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 22px;
+}
+.list-head .rename {
+  flex: 1;
+  display: flex;
+  gap: 8px;
+}
+.list-head .rename .input {
+  flex: 1;
+  height: 38px;
+  padding: 0 14px;
+}
+.list-detail .confirm {
+  margin: 0 0 20px;
+}
+
+/* Pick for me: source */
+.pick-source {
+  display: flex;
+  margin-top: 14px;
+}
+.pick-source label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selection-bar,
+  .chip-toggle,
+  .list-card {
+    animation: none;
+    transition: none;
+  }
+}

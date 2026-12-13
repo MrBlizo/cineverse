@@ -3,12 +3,14 @@ import { Icon } from "../components/Icon";
 import { PosterCard } from "../components/PosterCard";
 import { Segmented } from "../components/Segmented";
 import { StarRating } from "../components/StarRating";
-import { backend } from "../lib/backend";
+import { backend, isTauri } from "../lib/backend";
+import { pickCsvSavePath } from "../lib/system";
 import { imageUrl } from "../lib/tmdb";
 import { episodeCode, STATUS_LABEL, type DiaryRow, type LibraryItem, type Status } from "../lib/types";
 import { useApp } from "../state/AppContext";
+import { ListsView } from "./Lists";
 
-type View = "titles" | "diary";
+type View = "titles" | "lists" | "diary";
 type StatusFilter = "all" | Status;
 type Sort = "recent" | "rating" | "az";
 
@@ -110,9 +112,102 @@ function Diary() {
   );
 }
 
+/** Bottom bar in select mode: add the selection to a list, or remove it from the library. */
+function SelectionBar({ items, onDone }: { items: LibraryItem[]; onDone: () => void }) {
+  const { lists, refreshLists, removeFromLibrary, toast } = useApp();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const n = items.length;
+
+  const addTo = async (listId: number) => {
+    const list = lists.find((l) => l.id === listId);
+    setBusy(true);
+    try {
+      for (const i of items) await backend.listAdd(listId, { ...i, overview: null });
+      await refreshLists();
+      toast(`Added ${n} title${n === 1 ? "" : "s"} to “${list?.name}”`);
+      onDone();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="selection-bar glass" role="toolbar" aria-label="Selected titles">
+      {confirm ? (
+        <>
+          <span>
+            <b>Remove {n} title{n === 1 ? "" : "s"} from your library?</b> Their status, rating, notes and watch history go. You can undo right after.
+          </span>
+          <button className="btn glass" onClick={() => setConfirm(false)} disabled={busy}>
+            Cancel
+          </button>
+          <button
+            className="btn danger-solid"
+            disabled={busy}
+            onClick={async () => {
+              setBusy(true);
+              const ok = await removeFromLibrary(items.map((i) => i.id));
+              setBusy(false);
+              if (ok) onDone();
+            }}
+          >
+            <Icon name="trash" size={15} /> Remove {n}
+          </button>
+        </>
+      ) : (
+        <>
+          <span>
+            <b>{n}</b> selected
+          </span>
+          <select
+            className="glass select"
+            value=""
+            disabled={!n || busy || !lists.length}
+            aria-label="Add the selected titles to a list"
+            onChange={(e) => e.target.value && addTo(Number(e.target.value))}
+          >
+            <option value="">{lists.length ? "Add to list…" : "No lists yet"}</option>
+            {lists.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+          <button className="btn glass danger" disabled={!n || busy} onClick={() => setConfirm(true)}>
+            <Icon name="trash" size={15} /> Remove from library
+          </button>
+          <button className="btn glass" onClick={onDone}>
+            Done
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 export function Library() {
-  const { library, openTitle, setSearchOpen, setAmbient } = useApp();
+  const { library, openTitle, setSearchOpen, setAmbient, toast, lists } = useApp();
   const [view, setView] = useState<View>("titles");
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const stopSelecting = () => {
+    setSelecting(false);
+    setSelected(new Set());
+  };
+  const exportCsv = async () => {
+    try {
+      const d = new Date();
+      const path = await pickCsvSavePath(`Cineverse library ${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.csv`);
+      if (!path) return;
+      const n = await backend.libraryExportCsv(path);
+      toast(`Exported ${n} titles to ${path.split(/[\\/]/).pop()}`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), "error");
+    }
+  };
   const [status, setStatus] = useState<StatusFilter>("all");
   const [type, setType] = useState<"any" | "movie" | "tv">("any");
   const [sort, setSort] = useState<Sort>("recent");
@@ -152,9 +247,20 @@ export function Library() {
             onChange={setView}
             options={[
               { value: "titles", label: "Titles" },
+              { value: "lists", label: lists.length ? `Lists · ${lists.length}` : "Lists" },
               { value: "diary", label: "Diary" },
             ]}
           />
+          {view === "titles" && library.length > 0 && (
+            <button className={`btn glass ${selecting ? "on" : ""}`} aria-pressed={selecting} onClick={() => (selecting ? stopSelecting() : setSelecting(true))}>
+              <Icon name="select" size={16} /> {selecting ? "Cancel" : "Select"}
+            </button>
+          )}
+          {isTauri && library.length > 0 && (
+            <button className="btn glass" onClick={exportCsv} title="Save your library as a CSV file (Excel, Google Sheets, Letterboxd)">
+              <Icon name="export" size={16} /> Export
+            </button>
+          )}
           <button className="btn glass" onClick={() => setSearchOpen(true)}>
             <Icon name="plus" size={16} /> Add
           </button>
@@ -163,6 +269,8 @@ export function Library() {
 
       {view === "diary" ? (
         <Diary />
+      ) : view === "lists" ? (
+        <ListsView />
       ) : library.length === 0 ? (
         <div className="empty glass">
           <Icon name="library" size={36} />
@@ -220,12 +328,25 @@ export function Library() {
                     posterPath={i.posterPath}
                     subtitle={p.subtitle}
                     progress={p.progress}
+                    selected={selecting ? selected.has(i.id) : undefined}
                     onHover={() => setAmbient(imageUrl(i.backdropPath, "w780") ?? imageUrl(i.posterPath, "w342"))}
-                    onClick={() => openTitle(i)}
+                    onClick={() =>
+                      selecting
+                        ? setSelected((s) => {
+                            const n = new Set(s);
+                            if (n.has(i.id)) n.delete(i.id);
+                            else n.add(i.id);
+                            return n;
+                          })
+                        : openTitle(i)
+                    }
                   />
                 );
               })}
             </div>
+          )}
+          {selecting && (
+            <SelectionBar items={shown.filter((i) => selected.has(i.id))} onDone={stopSelecting} />
           )}
         </>
       )}

@@ -209,7 +209,7 @@ pub fn next_episode(conn: &Connection, title_id: i64) -> rusqlite::Result<Option
 
 /// Moves the entry's status to match episode progress, and takes the series
 /// off the watchlist once you have started it.
-fn reconcile_series(conn: &Connection, title_id: i64) -> rusqlite::Result<()> {
+pub(crate) fn reconcile_series(conn: &Connection, title_id: i64) -> rusqlite::Result<()> {
     ensure_entry(conn, title_id)?;
     let (watched, aired) = episode_counts(conn, title_id)?;
     let status: String =

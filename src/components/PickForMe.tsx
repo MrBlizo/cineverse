@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type TransitionEvent } from "react";
 import { LiquidGlass } from "../glass/LiquidGlass";
 import { filterCandidates, pickNext, type PickFilters } from "../lib/picker";
+import { backend } from "../lib/backend";
 import { imageUrl } from "../lib/tmdb";
 import type { WatchItem } from "../lib/types";
 import { useApp } from "../state/AppContext";
@@ -30,7 +31,31 @@ function buildReel(pool: WatchItem[], winner: WatchItem): WatchItem[] {
 }
 
 export function PickForMe() {
-  const { watchlist, settings, updateSetting, setPickOpen, recordPick, setScreen, setSearchOpen, toast, setAmbient, openTitle } = useApp();
+  const { watchlist, settings, updateSetting, setPickOpen, recordPick, setScreen, setSearchOpen, toast, setAmbient, openTitle, lists, pickListId, setPickListId } =
+    useApp();
+  // Source: the watchlist, or the titles on a custom list you haven't finished.
+  const [listPool, setListPool] = useState<WatchItem[] | null>(null);
+  useEffect(() => {
+    if (pickListId == null) return setListPool(null);
+    let live = true;
+    backend.listItems(pickListId).then(
+      (items) =>
+        live &&
+        setListPool(
+          items
+            .filter((i) => i.status !== "completed" && i.status !== "dropped")
+            .map((i) => ({ ...i, id: i.titleId, priority: false, addedAt: "", lastSkippedAt: null })),
+        ),
+      (e) => toast(e instanceof Error ? e.message : String(e), "error"),
+    );
+    return () => {
+      live = false;
+    };
+  }, [pickListId, toast]);
+  // Next time, Pick for me opens on the watchlist again.
+  useEffect(() => () => setPickListId(null), [setPickListId]);
+  const source = pickListId == null ? watchlist : (listPool ?? []);
+  const sourceName = pickListId == null ? "watchlist" : `list “${lists.find((l) => l.id === pickListId)?.name ?? ""}”`;
   const [filters, setFilters] = useState<PickFilters>({ type: "any", maxRuntime: null, genre: null });
   const [excluded, setExcluded] = useState<Set<number>>(new Set());
   const [phase, setPhase] = useState<"idle" | "spinning" | "done">("idle");
@@ -44,8 +69,8 @@ export function PickForMe() {
   const spinRef = useRef<() => void>(() => undefined);
   const reduceMotion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches, []);
 
-  const pool = useMemo(() => filterCandidates(watchlist, filters, excluded), [watchlist, filters, excluded]);
-  const genres = useMemo(() => [...new Set(watchlist.flatMap((w) => w.genres))].sort(), [watchlist]);
+  const pool = useMemo(() => filterCandidates(source, filters, excluded), [source, filters, excluded]);
+  const genres = useMemo(() => [...new Set(source.flatMap((w) => w.genres))].sort(), [source]);
   const centerOn = useCallback((i: number) => width / 2 - (i * STEP + TILE / 2), [width]);
 
   useLayoutEffect(() => {
@@ -133,7 +158,7 @@ export function PickForMe() {
   }, [phase, pool.length, spin]);
 
   const duration = reduceMotion ? 900 : 4600;
-  const empty = watchlist.length === 0;
+  const empty = source.length === 0 && (pickListId == null || listPool !== null);
 
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && phase !== "spinning" && setPickOpen(false)}>
@@ -143,8 +168,10 @@ export function PickForMe() {
             <h2>What should I watch next?</h2>
             <p>
               {empty
-                ? "Your watchlist is empty."
-                : `${pool.length} of ${watchlist.length} titles match · ${settings.pickMode === "fair" ? "Fair mode: older and starred titles weigh more" : "Pure random: equal chances"}`}
+                ? pickListId == null
+                  ? "Your watchlist is empty."
+                  : `Nothing left to watch on the ${sourceName}.`
+                : `${pool.length} of ${source.length} titles from your ${sourceName} match · ${settings.pickMode === "fair" ? (pickListId == null ? "Fair mode: older and starred titles weigh more" : "Fair mode: titles you re-rolled sit out") : "Pure random: equal chances"}`}
             </p>
           </div>
           <button className="glass round" aria-label="Close" onClick={() => setPickOpen(false)} disabled={phase === "spinning"}>
@@ -152,7 +179,35 @@ export function PickForMe() {
           </button>
         </header>
 
-        {empty ? (
+        {lists.length > 0 && (
+          <div className="pick-source">
+            <label>
+              <span className="label">Pick from</span>
+              <select
+                className="glass select"
+                value={pickListId ?? ""}
+                disabled={phase === "spinning"}
+                onChange={(e) => {
+                  setExcluded(new Set());
+                  setPickListId(e.target.value ? Number(e.target.value) : null);
+                }}
+              >
+                <option value="">Watchlist</option>
+                {lists.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        {empty && pickListId != null ? (
+          <div className="pick-empty">
+            <Icon name="check" size={34} />
+            <p>You've seen everything on this list, or it's empty. Pick another source above.</p>
+          </div>
+        ) : empty ? (
           <div className="pick-empty">
             <Icon name="bookmark" size={34} />
             <p>Add a few movies or series to your watchlist, then let Cineverse choose.</p>

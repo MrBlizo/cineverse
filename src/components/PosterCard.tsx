@@ -12,12 +12,14 @@ interface Props {
   /** 0–100: a progress bar along the bottom of the poster (series). */
   progress?: number;
   actions?: ReactNode;
+  /** Select mode: shows a check badge; undefined when not selecting. */
+  selected?: boolean;
   onHover?: () => void;
   onClick?: () => void;
 }
 
 /** Poster with a cursor-following glare and a gentle 3D tilt. No backdrop-filter, so hundreds stay cheap. */
-export function PosterCard({ title, year, mediaType, posterPath, subtitle, progress, actions, onHover, onClick }: Props) {
+export function PosterCard({ title, year, mediaType, posterPath, subtitle, progress, actions, selected, onHover, onClick }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const src = imageUrl(posterPath, "w342");
 
@@ -42,7 +44,7 @@ export function PosterCard({ title, year, mediaType, posterPath, subtitle, progr
   return (
     <figure className="poster-card" onMouseEnter={onHover}>
       <div
-        className={`poster ${onClick ? "clickable" : ""}`}
+        className={`poster ${onClick ? "clickable" : ""} ${selected !== undefined ? "selectable" : ""} ${selected ? "selected" : ""}`}
         ref={ref}
         onMouseMove={move}
         onMouseLeave={leave}
@@ -50,7 +52,8 @@ export function PosterCard({ title, year, mediaType, posterPath, subtitle, progr
         role={onClick ? "button" : undefined}
         tabIndex={onClick ? 0 : undefined}
         onKeyDown={(e) => onClick && (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onClick())}
-        aria-label={onClick ? `Open ${title}` : undefined}
+        aria-label={onClick ? (selected !== undefined ? `Select ${title}` : `Open ${title}`) : undefined}
+        aria-pressed={selected}
       >
         {src ? (
           <img src={src} alt="" loading="lazy" draggable={false} />
@@ -64,6 +67,11 @@ export function PosterCard({ title, year, mediaType, posterPath, subtitle, progr
         {progress !== undefined && (
           <span className="poster-progress" aria-label={`${progress}% watched`}>
             <span style={{ width: `${progress}%` }} />
+          </span>
+        )}
+        {selected !== undefined && (
+          <span className="select-badge" aria-hidden>
+            {selected && <Icon name="check" size={16} />}
           </span>
         )}
         {actions && (

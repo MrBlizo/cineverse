@@ -1,4 +1,5 @@
 mod backup;
+mod collections;
 mod db;
 mod library;
 
@@ -206,6 +207,81 @@ fn entry_save(
     })
 }
 
+// ── 0.7.0: remove + undo, replace a wrong match, lists, CSV export ──
+
+#[tauri::command]
+fn library_remove(db: State<Db>, title_ids: Vec<i64>) -> CmdResult<Vec<collections::RemovedTitle>> {
+    db.with(|c| collections::library_remove(c, &title_ids))
+}
+
+#[tauri::command]
+fn library_restore(db: State<Db>, removed: Vec<collections::RemovedTitle>) -> CmdResult<()> {
+    db.with(|c| collections::library_restore(c, &removed))
+}
+
+/// For a series, seasons of the new title are saved first so watched
+/// episodes can move by season and episode number.
+#[tauri::command]
+fn title_replace(
+    db: State<Db>,
+    old_title_id: i64,
+    item: db::TitleInput,
+    seasons: Option<Vec<library::SeasonInput>>,
+) -> CmdResult<collections::ReplaceResult> {
+    db.with(|c| {
+        if let Some(seasons) = &seasons {
+            let new_id = db::upsert_title(c, &item)?;
+            library::series_sync(c, new_id, seasons)?;
+        }
+        collections::title_replace(c, old_title_id, &item)
+    })
+}
+
+#[tauri::command]
+fn lists_all(db: State<Db>) -> CmdResult<Vec<collections::ListInfo>> {
+    db.with(collections::lists_all)
+}
+
+#[tauri::command]
+fn list_create(db: State<Db>, name: String) -> CmdResult<i64> {
+    db.with_raw(|c| collections::list_create(c, &name))
+}
+
+#[tauri::command]
+fn list_rename(db: State<Db>, list_id: i64, name: String) -> CmdResult<()> {
+    db.with_raw(|c| collections::list_rename(c, list_id, &name))
+}
+
+#[tauri::command]
+fn list_delete(db: State<Db>, list_id: i64) -> CmdResult<()> {
+    db.with(|c| collections::list_delete(c, list_id))
+}
+
+#[tauri::command]
+fn list_add(db: State<Db>, list_id: i64, item: db::TitleInput) -> CmdResult<i64> {
+    db.with(|c| collections::list_add(c, list_id, &item))
+}
+
+#[tauri::command]
+fn list_remove_item(db: State<Db>, list_id: i64, title_id: i64) -> CmdResult<()> {
+    db.with(|c| collections::list_remove_item(c, list_id, title_id))
+}
+
+#[tauri::command]
+fn list_items(db: State<Db>, list_id: i64) -> CmdResult<Vec<collections::ListItem>> {
+    db.with(|c| collections::list_items(c, list_id))
+}
+
+#[tauri::command]
+fn title_lists(db: State<Db>, title_id: i64) -> CmdResult<Vec<i64>> {
+    db.with(|c| collections::title_lists(c, title_id))
+}
+
+#[tauri::command]
+fn library_export_csv(db: State<Db>, path: String) -> CmdResult<usize> {
+    db.with_raw(|c| collections::library_export_csv(c, &PathBuf::from(&path)))
+}
+
 #[tauri::command]
 fn library_list(db: State<Db>) -> CmdResult<Vec<library::LibraryItem>> {
     db.with(library::library_list)
@@ -328,6 +404,18 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            library_remove,
+            library_restore,
+            title_replace,
+            lists_all,
+            list_create,
+            list_rename,
+            list_delete,
+            list_add,
+            list_remove_item,
+            list_items,
+            title_lists,
+            library_export_csv,
             open_data_dir,
             get_settings,
             set_setting,
