@@ -359,6 +359,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
   }, [ready, settings.alerts, settings.tmdbKey, libraryLoaded]);
 
+  const notifiedRef = useRef(settings.updateNotifiedVersion);
+  notifiedRef.current ||= settings.updateNotifiedVersion;
   const checkUpdates = useCallback(
     async (manual = false) => {
       if (!isTauri) {
@@ -370,7 +372,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const found = await checkForUpdate();
         updateSetting("updateLastCheck", new Date().toISOString());
         setUpdate(found);
-        if (found) setUpdateStatus((s) => ({ ...s, dismissed: false }));
+        if (found) {
+          setUpdateStatus((s) => ({ ...s, dismissed: false }));
+          // One Windows notification per new version, so it's noticed even when Cineverse is in the background.
+          if (!manual && notifiedRef.current !== found.version) {
+            notifiedRef.current = found.version;
+            updateSetting("updateNotifiedVersion", found.version);
+            notify(`Cineverse ${found.version} is available`, "Open Cineverse and click Install & restart. Your library is kept.").catch(
+              () => undefined,
+            );
+          }
+        }
         if (manual && !found) toast("Cineverse is up to date");
         return found;
       } catch (e) {
@@ -423,16 +435,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const dismissUpdate = useCallback(() => setUpdateStatus((s) => ({ ...s, dismissed: true })), []);
 
-  const updateRef = useRef({ checkUpdates, last: settings.updateLastCheck });
-  updateRef.current = { checkUpdates, last: settings.updateLastCheck };
+  // Check shortly after every start, then every 3 hours while Cineverse is open.
+  const updateCheckRef = useRef(checkUpdates);
+  updateCheckRef.current = checkUpdates;
   useEffect(() => {
     if (!ready || !isTauri || !settings.autoUpdate) return;
-    const due = () => {
-      const last = Date.parse(updateRef.current.last);
-      if (!last || Date.now() - last > 20 * 3600_000) updateRef.current.checkUpdates(false);
-    };
-    const first = setTimeout(due, 8_000);
-    const every = setInterval(due, 3600_000);
+    const first = setTimeout(() => updateCheckRef.current(false), 8_000);
+    const every = setInterval(() => updateCheckRef.current(false), 3 * 3600_000);
     return () => {
       clearTimeout(first);
       clearInterval(every);
