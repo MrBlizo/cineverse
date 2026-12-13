@@ -170,7 +170,7 @@ Updating: the database upgrades itself on first start (schema version 3). After 
 
 ## Logo
 
-`assets/logo.svg` is the master: a planet with an orbit ring and a play mark, on a glass tile. The Windows icons in `src-tauri/icons/` and `public/favicon.png` are rendered from it; to regenerate them after editing the SVG, export a 1024×1024 PNG and run `npx tauri icon that-file.png`.
+`assets/logo.svg` is the master: an orbit that forms a **C**, a play button inside it and a small planet in the opening, in the app's indigo → violet → coral gradient, on a transparent background (no tile). The Windows icons in `src-tauri/icons/` and `public/favicon.png` are rendered from it; to regenerate them after editing the SVG, export a 1024×1024 PNG and run `npx tauri icon that-file.png`.
 
 ## TMDB attribution
 
