@@ -48,9 +48,9 @@ The installer isn't code-signed, so SmartScreen may say "Windows protected your 
 
 ## 4. Updates
 
-From 0.6.0 on, the installed app updates itself. Once a day at start-up it reads `latest.json` from the newest GitHub Release; when there's a newer version it shows **Install & restart** (also in Settings → Updates). The download is checked against the public key in `src-tauri/tauri.conf.json` before it runs, so only builds signed with the matching private key can install. It backs up to your cloud folder first if you set one.
+From 0.6.0 on, the installed app updates itself. A few seconds after it starts, and every 3 hours while it's open, it reads `latest.json` from the newest GitHub Release. When there's a newer version, Home shows a banner with **Install & restart** (other screens show a small card), Windows shows one notification per new version, and Settings → Updates has it too. The download is checked against the public key in `src-tauri/tauri.conf.json` before it runs, so only builds signed with the matching private key can install. It backs up to your cloud folder first if you set one.
 
-To publish an update: bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json`, merge, then create a Release with a new tag `vX.Y.Z`. The workflow signs the installer and uploads `latest.json`.
+To publish an update: bump the version in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` and merge. Then on GitHub open **Actions → Windows installer → Run workflow**, keep `main`, tick **Publish a release** and run it. The release `vX.Y.Z` is built as a hidden draft and published only when the signed installer and `latest.json` are attached, so installed copies never find a release without its update file. (Creating the release on the Releases page still works, but for the ~8 minutes of the build, *Check now* reports that the new version is still being prepared.)
 
 The private key (`$HOME\.tauri\cineverse.key`, no password) lives only on your PC and in the repository secret `TAURI_SIGNING_PRIVATE_KEY`. Keep a backup of it, for example in a password manager: without it, installed copies can't verify new versions and you'd have to reinstall by hand once with a new key. If you ever give the key a password, also add it as the secret `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 

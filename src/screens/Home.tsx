@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
 import { PosterCard, PosterRow } from "../components/PosterCard";
+import { UpdateBanner } from "../components/UpdateCard";
 import logo from "../assets/logo.svg";
 import { LiquidGlass } from "../glass/LiquidGlass";
 import { DEMO } from "../lib/demo";
@@ -155,6 +156,8 @@ export function Home() {
   return (
     <div className="screen-inner">
       {error && <div className="banner glass error">{error}</div>}
+
+      <UpdateBanner />
 
       {new Date().getMonth() === 11 && library.some((i) => i.lastActivity.startsWith(String(new Date().getFullYear()))) && (
         <div className="import-banner glass review-banner">

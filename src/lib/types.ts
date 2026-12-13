@@ -301,6 +301,8 @@ export interface Settings {
   updateLastCheck: string;
   /** Version that ran last time; a different one at start-up means an update was installed. */
   lastRunVersion: string;
+  /** Last version announced with a Windows notification (one notification per version). */
+  updateNotifiedVersion: string;
 }
 
 export interface BackupInfo {
@@ -330,6 +332,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoUpdate: true,
   updateLastCheck: "",
   lastRunVersion: "",
+  updateNotifiedVersion: "",
 };
 
 /** What "Remove from library" deleted for one title; passed back as-is for Undo. */

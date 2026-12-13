@@ -34,10 +34,13 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
   try {
     update = await check({ timeout: 20_000 });
   } catch (e) {
-    throw new Error(
-      `Couldn't check for updates: ${e instanceof Error ? e.message : String(e)}. ` +
-        "Check your internet connection, or download the latest installer from GitHub Releases.",
-    );
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/valid release JSON|404/i.test(msg)) {
+      throw new Error(
+        "The newest version is still being prepared on GitHub (this takes about 10 minutes after a release). Try again in a few minutes.",
+      );
+    }
+    throw new Error(`Couldn't check for updates: ${msg}. Check your internet connection, or download the latest installer from GitHub Releases.`);
   }
   pending = update;
   if (!update) return null;
