@@ -6,7 +6,16 @@ import { importId } from "../lib/importer";
 import { DEMO } from "../lib/demo";
 import { notify } from "../lib/system";
 import { checkForUpdate, currentVersion, installUpdate, type UpdateInfo, type UpdateProgress } from "../lib/updates";
-import { DEFAULT_SETTINGS, type ImportFile, type LibraryItem, type Settings, type TitleRef, type TmdbItem, type WatchItem } from "../lib/types";
+import {
+  DEFAULT_SETTINGS,
+  type ImportFile,
+  type LibraryItem,
+  type ListInfo,
+  type Settings,
+  type TitleRef,
+  type TmdbItem,
+  type WatchItem,
+} from "../lib/types";
 
 export type Screen = "home" | "library" | "watchlist" | "stats" | "settings";
 
@@ -14,6 +23,8 @@ interface Toast {
   id: number;
   text: string;
   tone: "info" | "error";
+  /** A button in the toast, e.g. Undo. */
+  action?: { label: string; run: () => void };
 }
 
 interface AppState {
@@ -61,7 +72,16 @@ interface AppState {
   pickOpen: boolean;
   setPickOpen(open: boolean): void;
   toasts: Toast[];
-  toast(text: string, tone?: Toast["tone"]): void;
+  toast(text: string, tone?: Toast["tone"], action?: Toast["action"]): void;
+  dismissToast(id: number): void;
+  /** Custom lists, newest data from the database. */
+  lists: ListInfo[];
+  refreshLists(): Promise<void>;
+  /** Removes titles from the library and shows a toast with Undo. */
+  removeFromLibrary(titleIds: number[]): Promise<boolean>;
+  /** List that Pick for me should draw from (null = watchlist). */
+  pickListId: number | null;
+  setPickListId(id: number | null): void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -109,16 +129,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
 
-  const toast = useCallback((text: string, tone: Toast["tone"] = "info") => {
-    const id = ++toastId.current;
-    setToasts((t) => [...t.slice(-2), { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === "error" ? 6500 : 3200);
+  const dismissToast = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const toast = useCallback(
+    (text: string, tone: Toast["tone"] = "info", action?: Toast["action"]) => {
+      const id = ++toastId.current;
+      setToasts((t) => [...t.slice(-2), { id, text, tone, action }]);
+      setTimeout(() => dismissToast(id), action ? 9000 : tone === "error" ? 6500 : 3200);
+    },
+    [dismissToast],
+  );
+  const [lists, setLists] = useState<ListInfo[]>([]);
+  const [pickListId, setPickListId] = useState<number | null>(null);
+  const refreshLists = useCallback(async () => {
+    setLists(await backend.listsAll());
   }, []);
 
   const refresh = useCallback(async () => {
-    const [w, l] = await Promise.all([backend.watchlistList(), backend.libraryList()]);
+    const [w, l, ls] = await Promise.all([backend.watchlistList(), backend.libraryList(), backend.listsAll()]);
     setWatchlist(w);
     setLibrary(l);
+    setLists(ls);
   }, []);
 
   const openTitle = useCallback((ref: TitleRef) => {
@@ -232,6 +262,32 @@ export function AppProvider({ children }: { children: ReactNode }) {
       await refresh();
     },
     [refresh],
+  );
+
+  const removeFromLibrary = useCallback(
+    async (titleIds: number[]) => {
+      try {
+        const removed = await backend.libraryRemove(titleIds);
+        await refresh();
+        if (!removed.length) return false;
+        const what = removed.length === 1 ? `“${removed[0].title}”` : `${removed.length} titles`;
+        toast(`Removed ${what} from your library`, "info", {
+          label: "Undo",
+          run: () => {
+            backend
+              .libraryRestore(removed)
+              .then(refresh)
+              .then(() => toast(`Put ${what} back in your library`))
+              .catch((e) => toast(e instanceof Error ? e.message : String(e), "error"));
+          },
+        });
+        return true;
+      } catch (e) {
+        toast(e instanceof Error ? e.message : String(e), "error");
+        return false;
+      }
+    },
+    [refresh, toast],
   );
 
   const checkEpisodes = useCallback(
@@ -397,6 +453,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeFromWatchlist,
       setPriority,
       recordPick,
+      dismissToast,
+      lists,
+      refreshLists,
+      removeFromLibrary,
+      pickListId,
+      setPickListId,
       library,
       refreshAll: refresh,
       detail,
@@ -438,6 +500,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
       removeFromWatchlist,
       setPriority,
       recordPick,
+      dismissToast,
+      lists,
+      refreshLists,
+      removeFromLibrary,
+      pickListId,
       library,
       refresh,
       detail,

@@ -5,7 +5,22 @@
  */
 import { invoke } from "@tauri-apps/api/core";
 import { previewBackend } from "./previewStore";
-import type { BackupInfo, DiaryRow, LibraryItem, Person, SeasonInput, StatsData, Status, TitleInput, TitleState, WatchItem } from "./types";
+import type {
+  BackupInfo,
+  DiaryRow,
+  LibraryItem,
+  ListInfo,
+  ListItem,
+  Person,
+  RemovedTitle,
+  ReplaceResult,
+  SeasonInput,
+  StatsData,
+  Status,
+  TitleInput,
+  TitleState,
+  WatchItem,
+} from "./types";
 
 export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -38,6 +53,22 @@ export interface Backend {
   backupRestore(path: string): Promise<string>;
   /** Opens the folder that holds the library database in File Explorer. */
   openDataDir(): Promise<void>;
+  /** Deletes status, rating, notes and watch history; returns what Undo needs. */
+  libraryRemove(titleIds: number[]): Promise<RemovedTitle[]>;
+  libraryRestore(removed: RemovedTitle[]): Promise<void>;
+  /** Moves everything recorded for a title to another TMDB title (fix a wrong match). */
+  titleReplace(oldTitleId: number, item: TitleInput, seasons: SeasonInput[] | null): Promise<ReplaceResult>;
+  listsAll(): Promise<ListInfo[]>;
+  listCreate(name: string): Promise<number>;
+  listRename(listId: number, name: string): Promise<void>;
+  listDelete(listId: number): Promise<void>;
+  /** Returns the title id. */
+  listAdd(listId: number, item: TitleInput): Promise<number>;
+  listRemoveItem(listId: number, titleId: number): Promise<void>;
+  listItems(listId: number): Promise<ListItem[]>;
+  titleLists(titleId: number): Promise<number[]>;
+  /** Writes the library to a CSV file; returns the number of titles. */
+  libraryExportCsv(path: string): Promise<number>;
 }
 
 const tauriBackend: Backend = {
@@ -68,6 +99,18 @@ const tauriBackend: Backend = {
   backupInspect: (path) => invoke("backup_inspect", { path }),
   backupRestore: (path) => invoke("backup_restore", { path }),
   openDataDir: () => invoke("open_data_dir"),
+  libraryRemove: (titleIds) => invoke("library_remove", { titleIds }),
+  libraryRestore: (removed) => invoke("library_restore", { removed }),
+  titleReplace: (oldTitleId, item, seasons) => invoke("title_replace", { oldTitleId, item, seasons }),
+  listsAll: () => invoke("lists_all"),
+  listCreate: (name) => invoke("list_create", { name }),
+  listRename: (listId, name) => invoke("list_rename", { listId, name }),
+  listDelete: (listId) => invoke("list_delete", { listId }),
+  listAdd: (listId, item) => invoke("list_add", { listId, item }),
+  listRemoveItem: (listId, titleId) => invoke("list_remove_item", { listId, titleId }),
+  listItems: (listId) => invoke("list_items", { listId }),
+  titleLists: (titleId) => invoke("title_lists", { titleId }),
+  libraryExportCsv: (path) => invoke("library_export_csv", { path }),
 };
 
 export const backend: Backend = isTauri ? tauriBackend : previewBackend;

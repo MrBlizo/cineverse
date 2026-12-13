@@ -6,6 +6,8 @@
 import type { Backend } from "./backend";
 import type {
   DiaryRow,
+  ListInfo,
+  ListItem,
   EntryState,
   Person,
   StatsData,
@@ -42,10 +44,17 @@ interface PTitle extends TitleInput {
   lastSkippedAt: string | null;
   people?: Person[];
 }
+interface PList {
+  id: number;
+  name: string;
+  createdAt: string;
+  items: { titleId: number; position: number }[];
+}
 interface PStore {
   settings: Record<string, string>;
   titles: PTitle[];
   nextId: number;
+  lists?: PList[];
 }
 
 const KEY = "cineverse.preview.v2";
@@ -147,6 +156,25 @@ function upsert(s: PStore, item: TitleInput): PTitle {
     });
   }
   return t;
+}
+
+function listName(s: PStore, name: string, exceptId?: number) {
+  const n = name.trim();
+  if (!n) throw new Error("A list needs a name. Type one, then save.");
+  if (n.length > 60) throw new Error("List names can be up to 60 characters. Shorten it, then save.");
+  if ((s.lists ?? []).some((l) => l.id !== exceptId && l.name.toLowerCase() === n.toLowerCase()))
+    throw new Error(`You already have a list called “${n}”. Pick another name.`);
+  return n;
+}
+function list(s: PStore, id: number): PList {
+  const l = (s.lists ?? []).find((x) => x.id === id);
+  if (!l) throw new Error(`List ${id} not found in the preview store.`);
+  return l;
+}
+interface PRemoved {
+  entry: PTitle["entry"];
+  log: PTitle["log"];
+  watches: { season: number; episode: number; watches: PEpisode["watches"] }[];
 }
 
 async function notInPreview(): Promise<never> {
@@ -356,6 +384,124 @@ export const previewBackend: Backend = {
   backupInspect: notInPreview,
   backupRestore: notInPreview,
   openDataDir: notInPreview,
+  async libraryRemove(ids) {
+    return mutate((s) =>
+      ids.map((id) => {
+        const t = byId(s, id);
+        const saved: PRemoved = {
+          entry: t.entry,
+          log: t.log,
+          watches: t.seasons.flatMap((se) =>
+            se.episodes.filter((e) => e.watches.length).map((e) => ({ season: se.seasonNumber, episode: e.episodeNumber, watches: e.watches })),
+          ),
+        };
+        t.entry = null;
+        t.log = [];
+        t.seasons.forEach((se) => se.episodes.forEach((e) => (e.watches = [])));
+        return { titleId: id, title: t.title, entry: saved, logs: [], episodeWatches: [] };
+      }),
+    );
+  },
+  async libraryRestore(removed) {
+    mutate((s) => {
+      for (const r of removed) {
+        const t = byId(s, r.titleId);
+        const saved = r.entry as PRemoved;
+        t.entry = saved.entry;
+        t.log = saved.log;
+        for (const w of saved.watches) {
+          const e = t.seasons.find((x) => x.seasonNumber === w.season)?.episodes.find((x) => x.episodeNumber === w.episode);
+          if (e) e.watches = w.watches;
+        }
+      }
+    });
+  },
+  async titleReplace(oldId, item, seasons) {
+    return mutate((s) => {
+      const old = byId(s, oldId);
+      const t = upsert(s, item);
+      if (seasons) t.seasons = seasons.map((x) => ({ ...x, episodes: x.episodes.map((e) => ({ ...e, watches: [] })) }));
+      const res = { newTitleId: t.id, movedViewings: 0, movedEpisodes: 0, unmatchedEpisodes: 0, droppedViewings: 0 };
+      if (t.id === oldId) return res;
+      if (old.entry) t.entry = { ...old.entry, onWatchlist: old.entry.onWatchlist || !!t.entry?.onWatchlist, updatedAt: now() };
+      if (t.mediaType === "movie") {
+        t.log = [...t.log, ...old.log].sort((a, b) => a.watchedOn.localeCompare(b.watchedOn)).map((l, i) => ({ ...l, isRewatch: i > 0 }));
+        res.movedViewings = old.log.length;
+      } else res.droppedViewings = old.log.length;
+      for (const se of old.seasons)
+        for (const e of se.episodes.filter((x) => x.watches.length)) {
+          const target = t.mediaType === "tv" ? t.seasons.find((x) => x.seasonNumber === se.seasonNumber)?.episodes.find((x) => x.episodeNumber === e.episodeNumber) : undefined;
+          if (target) {
+            target.watches = e.watches;
+            res.movedEpisodes++;
+          } else res.unmatchedEpisodes++;
+        }
+      for (const l of s.lists ?? []) for (const i of l.items) if (i.titleId === oldId && !l.items.some((x) => x.titleId === t.id)) i.titleId = t.id;
+      for (const l of s.lists ?? []) l.items = l.items.filter((i) => i.titleId !== oldId);
+      s.titles = s.titles.filter((x) => x.id !== oldId);
+      if (t.mediaType === "tv" && t.entry) reconcile(t);
+      return res;
+    });
+  },
+  async listsAll() {
+    const s = load();
+    return (s.lists ?? [])
+      .map<ListInfo>((l) => ({
+        id: l.id,
+        name: l.name,
+        createdAt: l.createdAt,
+        count: l.items.length,
+        posters: [...l.items]
+          .sort((a, b) => a.position - b.position)
+          .map((i) => s.titles.find((t) => t.id === i.titleId)?.posterPath)
+          .filter((x): x is string => !!x)
+          .slice(0, 4),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  },
+  async listCreate(name) {
+    return mutate((s) => {
+      const n = listName(s, name);
+      const id = Math.max(0, ...(s.lists ?? []).map((l) => l.id)) + 1;
+      (s.lists ??= []).push({ id, name: n, createdAt: now(), items: [] });
+      return id;
+    });
+  },
+  async listRename(id, name) {
+    mutate((s) => (list(s, id).name = listName(s, name, id)));
+  },
+  async listDelete(id) {
+    mutate((s) => (s.lists = (s.lists ?? []).filter((l) => l.id !== id)));
+  },
+  async listAdd(id, item) {
+    return mutate((s) => {
+      const l = list(s, id);
+      const t = upsert(s, item);
+      if (!l.items.some((i) => i.titleId === t.id)) l.items.push({ titleId: t.id, position: Math.max(0, ...l.items.map((i) => i.position)) + 1 });
+      return t.id;
+    });
+  },
+  async listRemoveItem(id, titleId) {
+    mutate((s) => {
+      const l = list(s, id);
+      l.items = l.items.filter((i) => i.titleId !== titleId);
+    });
+  },
+  async listItems(id) {
+    const s = load();
+    return [...list(s, id).items]
+      .sort((a, b) => a.position - b.position)
+      .map<ListItem>((i) => {
+        const t = byId(s, i.titleId);
+        return { ...t, titleId: t.id, status: t.entry?.status ?? "planned", rating: t.entry?.rating ?? null, position: i.position };
+      });
+  },
+  async titleLists(titleId) {
+    return (load().lists ?? []).filter((l) => l.items.some((i) => i.titleId === titleId)).map((l) => l.id);
+  },
+  libraryExportCsv: async () => {
+    throw new Error("CSV export works in the Cineverse app, not in the browser preview.");
+  },
   async peopleSync(id, people) {
     mutate((s) => {
       byId(s, id).people = people;

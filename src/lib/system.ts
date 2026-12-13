@@ -10,6 +10,12 @@ export async function pickSavePath(defaultName: string): Promise<string | null> 
   return save({ defaultPath: defaultName, filters: [{ name: "Cineverse backup", extensions: ["db"] }] });
 }
 
+export async function pickCsvSavePath(defaultName: string): Promise<string | null> {
+  if (!isTauri) return null;
+  const { save } = await import("@tauri-apps/plugin-dialog");
+  return save({ defaultPath: defaultName, filters: [{ name: "CSV (Excel, Google Sheets, Letterboxd)", extensions: ["csv"] }] });
+}
+
 export async function pickBackupFile(): Promise<string | null> {
   if (!isTauri) return null;
   const { open } = await import("@tauri-apps/plugin-dialog");

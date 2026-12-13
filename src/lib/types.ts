@@ -331,3 +331,39 @@ export const DEFAULT_SETTINGS: Settings = {
   updateLastCheck: "",
   lastRunVersion: "",
 };
+
+/** What "Remove from library" deleted for one title; passed back as-is for Undo. */
+export interface RemovedTitle {
+  titleId: number;
+  title: string;
+  entry: unknown;
+  logs: unknown[];
+  episodeWatches: unknown[];
+}
+
+export interface ReplaceResult {
+  newTitleId: number;
+  movedViewings: number;
+  movedEpisodes: number;
+  /** Watched episodes with no episode of the same season and number in the new title. */
+  unmatchedEpisodes: number;
+  /** Movie viewings that couldn't move to a series. */
+  droppedViewings: number;
+}
+
+export interface ListInfo {
+  id: number;
+  name: string;
+  count: number;
+  /** Up to four posters for the cover. */
+  posters: string[];
+  createdAt: string;
+}
+
+export interface ListItem extends TitleInput {
+  titleId: number;
+  /** "planned" when the title isn't in the library. */
+  status: Status;
+  rating: number | null;
+  position: number;
+}

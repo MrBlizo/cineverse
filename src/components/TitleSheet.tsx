@@ -19,6 +19,7 @@ import { useApp } from "../state/AppContext";
 import { Icon } from "./Icon";
 import { PosterCard } from "./PosterCard";
 import { StarRating } from "./StarRating";
+import { ListsSection, ManageSection } from "./TitleManage";
 
 const todayLocal = () => {
   const d = new Date();
@@ -524,6 +525,7 @@ export function TitleSheet({ titleRef }: { titleRef: TitleRef }) {
                   onBlur={() => notes !== (entry?.notes ?? "") && save({ notes })}
                 />
               </section>
+              <ListsSection titleId={state?.titleId ?? null} input={input} />
               {info && info.cast.length > 0 && (
                 <section className="sheet-section">
                   <div className="section-head">
@@ -545,6 +547,7 @@ export function TitleSheet({ titleRef }: { titleRef: TitleRef }) {
                   </ul>
                 </section>
               )}
+              <ManageSection state={state} title={title} input={input} />
             </aside>
           </div>
         </div>

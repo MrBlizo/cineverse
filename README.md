@@ -88,6 +88,7 @@ cineverse/
 └─ src-tauri/                Rust backend
    ├─ src/db.rs              schema migrations, watchlist, settings
    ├─ src/library.rs         episodes, diary, library, status rules (with unit tests)
+   ├─ src/collections.rs     remove + undo, replace a title, lists, CSV export (with unit tests)
    ├─ src/lib.rs             Tauri commands
    ├─ tauri.conf.json        window: no native frame, transparent, Mica
    └─ capabilities/          what the UI is allowed to do
@@ -153,6 +154,12 @@ You can also filter by type, maximum runtime (episode length for series) and gen
   - A crash in one screen or sheet shows a message with *Try again* instead of a blank window
   - No browser right-click menu outside text fields
   - After an update, the first start says which version you're on now; Settings → About has *Open data folder*
+
+### 0.7.0
+- **Remove from library**: in a title's details (Manage → Remove from library) or several at once (Library → Select). It deletes the status, rating, notes and watch history; your lists keep the title. **Undo** in the toast puts everything back exactly
+- **Fix a wrong match**: Manage → *Wrong title? Replace…* swaps a title for the right TMDB entry (e.g. an import that picked the wrong show). Status, rating, notes, lists and movie viewings move over; watched episodes move by season and episode number, and anything without a match is reported
+- **Custom lists**: tick lists under *Your lists* in any title, or make one there. Library → Lists shows them with poster covers; open one to rename, delete or remove titles. **Pick from this list** spins only what you haven't finished, and Pick for me has a *Pick from* menu
+- **Export**: Library → Export saves a CSV (Excel, Google Sheets). The Title, Year, tmdbID, Rating and WatchedDate columns use Letterboxd's names, so the movies import there as they are
   - Code signing: not done on purpose. A Windows code-signing certificate costs money and Microsoft's Artifact Signing is only open to individuals in the US and Canada, so the SmartScreen prompt stays
 
 Updating: the database upgrades itself on first start (schema version 3). After pulling a new version for `tauri dev`, run `npm.cmd install` once (new packages). Your library, watchlist and settings are kept.
