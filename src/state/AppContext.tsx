@@ -5,6 +5,7 @@ import { checkNewEpisodes, describe, localToday } from "../lib/alerts";
 import { importId } from "../lib/importer";
 import { DEMO } from "../lib/demo";
 import { notify } from "../lib/system";
+import { newsFor, scanRadar, type RadarItem, type ScanResult } from "../lib/radar";
 import { checkForUpdate, currentVersion, installUpdate, type UpdateInfo, type UpdateProgress } from "../lib/updates";
 import {
   DEFAULT_SETTINGS,
@@ -59,6 +60,14 @@ interface AppState {
   checkUpdates(manual?: boolean): Promise<UpdateInfo | null>;
   installUpdateNow(): Promise<void>;
   dismissUpdate(): void;
+  /** Release radar: new seasons, sequels and universe releases (dismissed ones left out). */
+  radar: RadarItem[];
+  radarFollowed: ScanResult["followed"];
+  radarStatus: { scanning: boolean; done: number; total: number };
+  radarDismissedCount: number;
+  scanRadarNow(manual?: boolean): Promise<void>;
+  dismissRadar(item: RadarItem): Promise<void>;
+  restoreRadar(): Promise<void>;
   /** Year to open on the Stats screen (Year in Review banner). */
   statsYear: number | null;
   setStatsYear(year: number | null): void;
@@ -114,6 +123,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [bundledImport, setBundledImport] = useState<ImportFile | null>(null);
   const [statsYear, setStatsYear] = useState<number | null>(null);
   const [episodeCheck, setEpisodeCheck] = useState({ running: false, done: 0, total: 0 });
+  const [radarAll, setRadarAll] = useState<RadarItem[]>([]);
+  const [radarFollowed, setRadarFollowed] = useState<ScanResult["followed"]>([]);
+  const [radarDismissed, setRadarDismissed] = useState<Set<string>>(new Set());
+  const [radarStatus, setRadarStatus] = useState({ scanning: false, done: 0, total: 0 });
   const checking = useRef(false);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
   const [updateStatus, setUpdateStatus] = useState<AppState["updateStatus"]>({
@@ -361,6 +374,115 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const notifiedRef = useRef(settings.updateNotifiedVersion);
   notifiedRef.current ||= settings.updateNotifiedVersion;
+  // ── Release radar ──
+  // Show the last results right away; a fresh scan replaces them later.
+  useEffect(() => {
+    if (!ready) return;
+    Promise.all([backend.radarMarks(), backend.cacheGet("radar:last")])
+      .then(([marks, last]) => {
+        setRadarDismissed(new Set(marks.dismissed));
+        const saved = last[0] ? (JSON.parse(last[0].value) as ScanResult) : null;
+        if (saved) {
+          setRadarAll(saved.items);
+          setRadarFollowed(saved.followed);
+        }
+      })
+      .catch(() => undefined);
+  }, [ready]);
+
+  const radarScanning = useRef(false);
+  const scanRadarNow = useCallback(
+    async (manual = false) => {
+      if (radarScanning.current) return;
+      if (!settings.tmdbKey && !DEMO) {
+        if (manual) toast("Add your TMDB key in Settings first: the radar reads release dates from TMDB.", "error");
+        return;
+      }
+      radarScanning.current = true;
+      setRadarStatus({ scanning: true, done: 0, total: 0 });
+      try {
+        const res = await scanRadar({
+          key: settings.tmdbKey,
+          language: settings.language,
+          library,
+          watchlist,
+          onProgress: (done, total) => setRadarStatus({ scanning: true, done, total }),
+        });
+        setRadarAll(res.items);
+        setRadarFollowed(res.followed);
+        await backend.cachePut([{ key: "radar:last", value: JSON.stringify(res), fetchedAt: "" }]);
+        const firstScan = !settings.radarLastScan;
+        updateSetting("radarLastScan", new Date().toISOString());
+        const marks = await backend.radarMarks();
+        const news = newsFor(res.items, new Set([...marks.seen, ...marks.dismissed]));
+        if (news.length) {
+          // The very first scan finds everything at once: show it on Home without a notification storm.
+          if (!firstScan && settings.radarNotify) {
+            const [a, b] = news;
+            await notify(
+              news.length === 1 ? `${a.item.title}: ${a.label}` : `${news.length} new on your release radar`,
+              news.length === 1 ? a.reason : [a, b].filter(Boolean).map((r) => `${r.item.title}: ${r.label}`).join(" · "),
+            );
+          }
+          await backend.radarMark(news.map((r) => r.key), "seen");
+        }
+        if (manual) toast(res.items.length ? `Release radar: ${res.items.length} titles to look at` : "Release radar: nothing new right now");
+      } catch (e) {
+        if (manual) toast(e instanceof Error ? e.message : String(e), "error");
+      } finally {
+        radarScanning.current = false;
+        setRadarStatus({ scanning: false, done: 0, total: 0 });
+      }
+    },
+    [settings.tmdbKey, settings.language, settings.radarLastScan, settings.radarNotify, library, watchlist, toast, updateSetting],
+  );
+
+  const dismissRadar = useCallback(
+    async (r: RadarItem) => {
+      await backend.radarMark([r.key], "dismissed");
+      setRadarDismissed((d) => new Set(d).add(r.key));
+      toast(`Hid “${r.item.title}” from your radar`, "info", {
+        label: "Undo",
+        run: () => {
+          backend.radarUndismiss([r.key]).then(() =>
+            setRadarDismissed((d) => {
+              const n = new Set(d);
+              n.delete(r.key);
+              return n;
+            }),
+          );
+        },
+      });
+    },
+    [toast],
+  );
+
+  const restoreRadar = useCallback(async () => {
+    await backend.radarUndismiss([...radarDismissed]);
+    setRadarDismissed(new Set());
+    toast("Hidden radar items are back");
+  }, [radarDismissed, toast]);
+
+  // Scan 45 s after start when the last scan is over 12 hours old, then check every hour.
+  const radarRef = useRef({ scanRadarNow, last: settings.radarLastScan, has: false });
+  radarRef.current = { scanRadarNow, last: settings.radarLastScan, has: library.length + watchlist.length > 0 };
+  useEffect(() => {
+    if (!ready || !settings.radar || (!settings.tmdbKey && !DEMO)) return;
+    const due = () => {
+      const r = radarRef.current;
+      const last = Date.parse(r.last);
+      if (r.has && (!last || Date.now() - last > 12 * 3600_000)) r.scanRadarNow(false);
+    };
+    const first = setTimeout(due, 45_000);
+    const every = setInterval(due, 3600_000);
+    return () => {
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [ready, settings.radar, settings.tmdbKey]);
+
+  const radar = useMemo(() => radarAll.filter((r) => !radarDismissed.has(r.key)), [radarAll, radarDismissed]);
+
   const checkUpdates = useCallback(
     async (manual = false) => {
       if (!isTauri) {
@@ -479,6 +601,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pendingImport,
       checkEpisodes,
       episodeCheck,
+      radar,
+      radarFollowed,
+      radarStatus,
+      radarDismissedCount: radarDismissed.size,
+      scanRadarNow,
+      dismissRadar,
+      restoreRadar,
       backupNow,
       update,
       updateStatus,
@@ -525,6 +654,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       pendingImport,
       checkEpisodes,
       episodeCheck,
+      radar,
+      radarFollowed,
+      radarStatus,
+      radarDismissed,
+      scanRadarNow,
+      dismissRadar,
+      restoreRadar,
       backupNow,
       update,
       updateStatus,

@@ -12,6 +12,10 @@ interface Props {
   /** 0–100: a progress bar along the bottom of the poster (series). */
   progress?: number;
   actions?: ReactNode;
+  /** Small label on the poster, e.g. "New season" (always visible; replaces the Movie/Series chip). */
+  badge?: string;
+  /** A second, quieter line under the subtitle (e.g. the collection name). */
+  note?: string;
   /** Select mode: shows a check badge; undefined when not selecting. */
   selected?: boolean;
   onHover?: () => void;
@@ -19,7 +23,7 @@ interface Props {
 }
 
 /** Poster with a cursor-following glare and a gentle 3D tilt. No backdrop-filter, so hundreds stay cheap. */
-export function PosterCard({ title, year, mediaType, posterPath, subtitle, progress, actions, selected, onHover, onClick }: Props) {
+export function PosterCard({ title, year, mediaType, posterPath, subtitle, progress, actions, badge, note, selected, onHover, onClick }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const src = imageUrl(posterPath, "w342");
 
@@ -63,7 +67,11 @@ export function PosterCard({ title, year, mediaType, posterPath, subtitle, progr
           </div>
         )}
         <span className="poster-glare" />
-        <span className={`type-chip ${mediaType}`}>{mediaType === "tv" ? "Series" : "Movie"}</span>
+        {badge ? (
+          <span className="type-chip badge">{badge}</span>
+        ) : (
+          <span className={`type-chip ${mediaType}`}>{mediaType === "tv" ? "Series" : "Movie"}</span>
+        )}
         {progress !== undefined && (
           <span className="poster-progress" aria-label={`${progress}% watched`}>
             <span style={{ width: `${progress}%` }} />
@@ -82,19 +90,36 @@ export function PosterCard({ title, year, mediaType, posterPath, subtitle, progr
       </div>
       <figcaption>
         <strong title={title}>{title}</strong>
-        <span>{subtitle ?? (year ?? "")}</span>
+        <span title={subtitle ?? undefined}>{subtitle ?? (year ?? "")}</span>
+        {note && (
+          <span className="poster-note" title={note}>
+            {note}
+          </span>
+        )}
       </figcaption>
     </figure>
   );
 }
 
-export function PosterRow({ title, children, empty }: { title: string; children: ReactNode; empty?: ReactNode }) {
+export function PosterRow({
+  title,
+  children,
+  empty,
+  extra,
+}: {
+  title: string;
+  children: ReactNode;
+  empty?: ReactNode;
+  /** Controls shown next to the title (filters, refresh). */
+  extra?: ReactNode;
+}) {
   const scroller = useRef<HTMLDivElement>(null);
   const scroll = (dir: number) => scroller.current?.scrollBy({ left: dir * scroller.current.clientWidth * 0.8, behavior: "smooth" });
   return (
     <section className="row">
       <div className="row-head">
         <h2>{title}</h2>
+        {extra && <div className="row-extra">{extra}</div>}
         <div className="row-nav">
           <button className="glass round" aria-label="Scroll left" onClick={() => scroll(-1)}>
             ‹

@@ -55,6 +55,8 @@ interface PStore {
   titles: PTitle[];
   nextId: number;
   lists?: PList[];
+  cache?: Record<string, { value: string; fetchedAt: string }>;
+  marks?: Record<string, "seen" | "dismissed">;
 }
 
 const KEY = "cineverse.preview.v2";
@@ -498,6 +500,37 @@ export const previewBackend: Backend = {
   },
   async titleLists(titleId) {
     return (load().lists ?? []).filter((l) => l.items.some((i) => i.titleId === titleId)).map((l) => l.id);
+  },
+  async cacheGet(prefix) {
+    const c = load().cache ?? {};
+    return Object.entries(c)
+      .filter(([k]) => k.startsWith(prefix))
+      .map(([key, v]) => ({ key, ...v }));
+  },
+  async cachePut(entries) {
+    const stamp = new Date().toISOString().slice(0, 19).replace("T", " ");
+    mutate((s) => {
+      s.cache ??= {};
+      for (const e of entries) s.cache[e.key] = { value: e.value, fetchedAt: stamp };
+    });
+  },
+  async radarMarks() {
+    const m = load().marks ?? {};
+    return {
+      seen: Object.keys(m).filter((k) => m[k] === "seen").sort(),
+      dismissed: Object.keys(m).filter((k) => m[k] === "dismissed").sort(),
+    };
+  },
+  async radarMark(keys, state) {
+    mutate((s) => {
+      s.marks ??= {};
+      for (const k of keys) if (state === "dismissed" || s.marks[k] !== "dismissed") s.marks[k] = state;
+    });
+  },
+  async radarUndismiss(keys) {
+    mutate((s) => {
+      for (const k of keys) if (s.marks?.[k] === "dismissed") s.marks[k] = "seen";
+    });
   },
   libraryExportCsv: async () => {
     throw new Error("CSV export works in the Cineverse app, not in the browser preview.");

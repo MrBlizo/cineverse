@@ -10,6 +10,7 @@ import { backend } from "../lib/backend";
 import { imageUrl, TmdbError, trending } from "../lib/tmdb";
 import { episodeCode, type LibraryItem, type TmdbItem } from "../lib/types";
 import { libraryProgress } from "./Library";
+import type { RadarItem, RadarKind } from "../lib/radar";
 import { useApp } from "../state/AppContext";
 
 function AddButton({ item }: { item: TmdbItem }) {
@@ -31,6 +32,105 @@ function AddButton({ item }: { item: TmdbItem }) {
     >
       <Icon name={saved ? "check" : "plus"} size={16} />
     </button>
+  );
+}
+
+const RADAR_BADGE: Record<RadarKind, string> = {
+  "season-new": "New season",
+  "season-soon": "Season soon",
+  "sequel-new": "New sequel",
+  "sequel-soon": "Sequel",
+  "collection-gap": "You missed",
+  universe: "",
+};
+type RadarFilter = "all" | "seasons" | "sequels" | string;
+
+/** Release radar: new seasons, sequels, parts you missed and universe releases. */
+function RadarRow() {
+  const { radar, radarStatus, scanRadarNow, dismissRadar, openTitle, setAmbient, settings } = useApp();
+  const [filter, setFilter] = useState<RadarFilter>("all");
+  const universes = [...new Set(radar.filter((r) => r.kind === "universe").map((r) => r.reason))];
+  const shown = radar.filter((r) =>
+    filter === "all"
+      ? true
+      : filter === "seasons"
+        ? r.kind.startsWith("season")
+        : filter === "sequels"
+          ? r.kind.startsWith("sequel") || r.kind === "collection-gap"
+          : r.kind === "universe" && r.reason === filter,
+  );
+  if (!settings.radar || (!radar.length && !radarStatus.scanning)) return null;
+  const chips: { id: RadarFilter; label: string; n: number }[] = [
+    { id: "all", label: "All", n: radar.length },
+    { id: "seasons", label: "New seasons", n: radar.filter((r) => r.kind.startsWith("season")).length },
+    { id: "sequels", label: "Sequels & collections", n: radar.filter((r) => r.kind.startsWith("sequel") || r.kind === "collection-gap").length },
+    ...universes.map((u) => ({ id: u, label: u, n: radar.filter((r) => r.kind === "universe" && r.reason === u).length })),
+  ].filter((c) => c.id === "all" || c.n > 0);
+  return (
+    <PosterRow
+      title="Release radar"
+      extra={
+        <>
+          {chips.length > 2 &&
+            chips.map((c) => (
+              <button key={c.id} className={`chip-toggle ${filter === c.id ? "on" : ""}`} aria-pressed={filter === c.id} onClick={() => setFilter(c.id)}>
+                {c.label}
+              </button>
+            ))}
+          <button
+            className="glass round small"
+            title={radarStatus.scanning ? "Checking…" : "Check for new seasons and sequels now"}
+            aria-label="Refresh release radar"
+            disabled={radarStatus.scanning}
+            onClick={() => scanRadarNow(true)}
+          >
+            {radarStatus.scanning ? <span className="spinner" /> : <Icon name="refresh" size={14} />}
+          </button>
+        </>
+      }
+      empty={
+        radarStatus.scanning && !radar.length ? (
+          <div className="radar-scanning glass">
+            <span className="spinner" />
+            <span>
+              Looking for new seasons, sequels and universe releases
+              {radarStatus.total ? ` · ${radarStatus.done} of ${radarStatus.total} titles` : "…"}
+            </span>
+          </div>
+        ) : null
+      }
+    >
+      {shown.map((r: RadarItem) => (
+        <PosterCard
+          key={r.key}
+          title={r.item.title}
+          year={r.item.year}
+          mediaType={r.item.mediaType}
+          posterPath={r.item.posterPath}
+          badge={RADAR_BADGE[r.kind] || r.reason}
+          subtitle={r.label}
+          note={r.kind === "universe" ? undefined : r.reason}
+          onHover={() => setAmbient(imageUrl(r.item.backdropPath, "w780") ?? imageUrl(r.item.posterPath, "w342"))}
+          onClick={() => openTitle(r.item)}
+          actions={
+            <>
+              {!r.kind.startsWith("season") && <AddButton item={r.item} />}
+              <button
+                className="glass round small"
+                aria-label={`Hide ${r.item.title} from the radar`}
+                title="Not interested: hide from the radar"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dismissRadar(r);
+                }}
+              >
+                <Icon name="x" size={14} />
+              </button>
+            </>
+          }
+        />
+      ))}
+    </PosterRow>
   );
 }
 
@@ -277,6 +377,8 @@ export function Home() {
           })}
         </PosterRow>
       )}
+
+      <RadarRow />
 
       {watchlist.length > 0 && (
         <PosterRow title="Up next on your watchlist">

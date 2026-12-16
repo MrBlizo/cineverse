@@ -89,6 +89,7 @@ cineverse/
    ├─ src/db.rs              schema migrations, watchlist, settings
    ├─ src/library.rs         episodes, diary, library, status rules (with unit tests)
    ├─ src/collections.rs     remove + undo, replace a title, lists, CSV export (with unit tests)
+   ├─ src/radar.rs           Release radar cache and seen/dismissed marks (with unit tests)
    ├─ src/lib.rs             Tauri commands
    ├─ tauri.conf.json        window: no native frame, transparent, Mica
    └─ capabilities/          what the UI is allowed to do
@@ -154,6 +155,14 @@ You can also filter by type, maximum runtime (episode length for series) and gen
   - A crash in one screen or sheet shows a message with *Try again* instead of a blank window
   - No browser right-click menu outside text fields
   - After an update, the first start says which version you're on now; Settings → About has *Open data folder*
+
+### 0.8.0: Release radar
+A row on Home that tells you what's new around what you watch, with **+** (add to watchlist) and **×** (not interested, with Undo) on every card:
+- **New seasons** of series in your library: out in the last 3 months, or coming within a year (skipped when you're already past that season)
+- **Sequels and collections**: new or announced parts of a movie's TMDB collection (e.g. a trilogy) for movies you've watched or saved, plus the next part you haven't seen yet
+- **Universes**: new and upcoming movies and series from Marvel Studios, DC, and Lucasfilm once two or more titles in your library or watchlist come from them
+
+It runs 45 s after start and then every 12 hours (Settings → Release radar → Check now any time). The first check reads each title once, which takes a minute or two for a big library; TMDB answers are cached (series 3 days, movies 14 days, collections 7 days), so later checks are quick. New finds get one Windows notification per check (turn it off in Settings); the very first check only fills the row. Studio ids are looked up on TMDB by name, so a studio TMDB names differently is simply not followed.
 
 ### 0.7.0
 - **Remove from library**: in a title's details (Manage → Remove from library) or several at once (Library → Select). It deletes the status, rating, notes and watch history; your lists keep the title. **Undo** in the toast puts everything back exactly

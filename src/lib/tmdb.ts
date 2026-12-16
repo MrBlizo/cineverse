@@ -397,3 +397,85 @@ export async function titleBasics(
     seasonNumbers: (d.seasons ?? []).map((x) => x.season_number),
   };
 }
+
+// ───────────── Release radar ─────────────
+
+/** A TMDB title plus its full release or air date (YYYY-MM-DD), for the radar. */
+export interface DatedItem extends TmdbItem {
+  date: string | null;
+}
+
+function dated(r: RawResult, fallback: MediaType): DatedItem {
+  return { ...normalize(r, fallback), date: r.release_date || r.first_air_date || null };
+}
+
+/** Franchise facts about one title, cached by the radar. */
+export interface RadarMeta {
+  /** Movies: the collection it belongs to (e.g. "Dune Collection"). */
+  collection: { id: number; name: string } | null;
+  /** Production company ids (used to recognise Marvel, DC, Star Wars…). */
+  companies: number[];
+  /** Series: every season with its first air date. */
+  seasons: { number: number; airDate: string | null; episodes: number }[];
+  /** Series: "Returning Series", "Ended", "Canceled"… */
+  status: string | null;
+}
+
+interface RawRadarDetails {
+  belongs_to_collection?: { id: number; name: string } | null;
+  production_companies?: { id: number }[];
+  seasons?: { season_number: number; air_date?: string | null; episode_count?: number }[];
+  status?: string;
+}
+
+export async function radarMeta(key: string, ref: { tmdbId: number; mediaType: MediaType }): Promise<RadarMeta> {
+  // English keeps collection names stable; nothing else here is shown in another language.
+  const d = await request<RawRadarDetails>(`/${ref.mediaType}/${ref.tmdbId}`, key, { language: "en-US" });
+  return {
+    collection: d.belongs_to_collection ? { id: d.belongs_to_collection.id, name: d.belongs_to_collection.name } : null,
+    companies: (d.production_companies ?? []).map((c) => c.id),
+    seasons: (d.seasons ?? [])
+      .filter((s) => s.season_number > 0)
+      .map((s) => ({ number: s.season_number, airDate: s.air_date || null, episodes: s.episode_count ?? 0 })),
+    status: d.status ?? null,
+  };
+}
+
+/** Every movie in a TMDB collection, oldest first. */
+export async function collectionParts(key: string, id: number, language: string): Promise<{ name: string; parts: DatedItem[] }> {
+  const d = await request<{ name: string; parts: RawResult[] }>(`/collection/${id}`, key, { language });
+  const parts = (d.parts ?? []).map((p) => dated(p, "movie"));
+  parts.sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
+  return { name: d.name, parts };
+}
+
+/** TMDB company id for an exact company name, or null. */
+export async function companyId(key: string, name: string): Promise<number | null> {
+  const d = await request<{ results: { id: number; name: string }[] }>("/search/company", key, { query: name });
+  const hit = d.results.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  return hit?.id ?? null;
+}
+
+/**
+ * Movies or series from these companies released on or after `from`
+ * (soonest first). Documentaries, talk shows and titles without a poster
+ * are left out: they're mostly featurettes and specials.
+ */
+export async function releasesByCompanies(
+  key: string,
+  type: MediaType,
+  companies: number[],
+  from: string,
+  language: string,
+): Promise<DatedItem[]> {
+  const dateField = type === "movie" ? "primary_release_date" : "first_air_date";
+  const d = await request<{ results: RawResult[] }>(`/discover/${type}`, key, {
+    language,
+    with_companies: companies.join("|"),
+    [`${dateField}.gte`]: from,
+    sort_by: `${dateField}.asc`,
+    without_genres: type === "movie" ? "99" : "99,10763,10767",
+    include_adult: "false",
+  });
+  return d.results.map((r) => dated(r, type)).filter((r) => r.posterPath && r.date);
+}

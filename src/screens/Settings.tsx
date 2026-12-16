@@ -36,6 +36,12 @@ export function Settings() {
     updateStatus,
     checkUpdates,
     installUpdateNow,
+    radar,
+    radarFollowed,
+    radarStatus,
+    radarDismissedCount,
+    scanRadarNow,
+    restoreRadar,
   } = useApp();
   const [version, setVersion] = useState(__APP_VERSION__);
   useEffect(() => {
@@ -428,14 +434,68 @@ export function Settings() {
 
       <section className="card glass">
         <h2>
+          <Icon name="radar" size={18} /> Release radar
+        </h2>
+        <div className="setting">
+          <div>
+            <b>Watch for new seasons, sequels and universes</b>
+            <span>
+              Looks at what you've watched and saved: new seasons of your series, new or upcoming parts of a movie's
+              collection (and the next part you haven't seen), and new releases from Marvel, DC or Lucasfilm once two of
+              your titles come from them. Shown on Home; checked when Cineverse starts and every 12 hours.
+            </span>
+          </div>
+          <Toggle label="Release radar" checked={settings.radar} onChange={(v) => updateSetting("radar", v)} />
+        </div>
+        <div className="setting">
+          <div>
+            <b>Windows notification for new finds</b>
+            <span>One notification per check that finds something new; parts you missed in a collection don't notify.</span>
+          </div>
+          <Toggle
+            label="Release radar notifications"
+            checked={settings.radarNotify}
+            onChange={(v) => updateSetting("radarNotify", v)}
+          />
+        </div>
+        <div className="setting">
+          <div>
+            <b>
+              {radar.length} title{radar.length === 1 ? "" : "s"} on your radar
+            </b>
+            <span>
+              {radarStatus.scanning
+                ? `Checking… ${radarStatus.done} of ${radarStatus.total || "…"} titles`
+                : settings.radarLastScan
+                  ? `Last checked ${new Date(settings.radarLastScan).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`
+                  : "Not checked yet. The first check reads every title once, so it takes a minute or two"}
+              {radarFollowed.length > 0 &&
+                ` · Following ${radarFollowed.map((f) => `${f.universe.name} (${f.count})`).join(", ")}`}
+            </span>
+          </div>
+          <div className="row-actions">
+            {radarDismissedCount > 0 && (
+              <button className="btn glass" onClick={restoreRadar}>
+                Show {radarDismissedCount} hidden
+              </button>
+            )}
+            <button className="btn glass" onClick={() => scanRadarNow(true)} disabled={radarStatus.scanning || !settings.radar}>
+              Check now
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="card glass">
+        <h2>
           <Icon name="download" size={18} /> Updates
         </h2>
         <div className="setting">
           <div>
             <b>Check for updates automatically</b>
             <span>
-              Looks for a new version once a day when Cineverse starts. Updates are signed, so only builds published
-              from the Cineverse repository can install.
+              Looks for a new version when Cineverse starts and every 3 hours while it's open, and shows it on Home.
+              Updates are signed, so only builds published from the Cineverse repository can install.
             </span>
           </div>
           <Toggle
