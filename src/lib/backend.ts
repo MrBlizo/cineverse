@@ -7,11 +7,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { previewBackend } from "./previewStore";
 import type {
   BackupInfo,
+  CacheEntry,
   DiaryRow,
   LibraryItem,
   ListInfo,
   ListItem,
   Person,
+  RadarMarks,
   RemovedTitle,
   ReplaceResult,
   SeasonInput,
@@ -69,6 +71,12 @@ export interface Backend {
   titleLists(titleId: number): Promise<number[]>;
   /** Writes the library to a CSV file; returns the number of titles. */
   libraryExportCsv(path: string): Promise<number>;
+  /** Release radar cache: entries whose key starts with prefix. */
+  cacheGet(prefix: string): Promise<CacheEntry[]>;
+  cachePut(entries: CacheEntry[]): Promise<void>;
+  radarMarks(): Promise<RadarMarks>;
+  radarMark(keys: string[], state: "seen" | "dismissed"): Promise<void>;
+  radarUndismiss(keys: string[]): Promise<void>;
 }
 
 const tauriBackend: Backend = {
@@ -111,6 +119,11 @@ const tauriBackend: Backend = {
   listItems: (listId) => invoke("list_items", { listId }),
   titleLists: (titleId) => invoke("title_lists", { titleId }),
   libraryExportCsv: (path) => invoke("library_export_csv", { path }),
+  cacheGet: (prefix) => invoke("cache_get", { prefix }),
+  cachePut: (entries) => invoke("cache_put", { entries }),
+  radarMarks: () => invoke("radar_marks"),
+  radarMark: (keys, state) => invoke("radar_mark", { keys, state }),
+  radarUndismiss: (keys) => invoke("radar_undismiss", { keys }),
 };
 
 export const backend: Backend = isTauri ? tauriBackend : previewBackend;

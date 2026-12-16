@@ -303,6 +303,12 @@ export interface Settings {
   lastRunVersion: string;
   /** Last version announced with a Windows notification (one notification per version). */
   updateNotifiedVersion: string;
+  /** Release radar: look for new seasons, sequels and universe releases. */
+  radar: boolean;
+  /** Release radar: Windows notification for new finds. */
+  radarNotify: boolean;
+  /** ISO time of the last radar scan. */
+  radarLastScan: string;
 }
 
 export interface BackupInfo {
@@ -333,6 +339,9 @@ export const DEFAULT_SETTINGS: Settings = {
   updateLastCheck: "",
   lastRunVersion: "",
   updateNotifiedVersion: "",
+  radar: true,
+  radarNotify: true,
+  radarLastScan: "",
 };
 
 /** What "Remove from library" deleted for one title; passed back as-is for Undo. */
@@ -369,4 +378,18 @@ export interface ListItem extends TitleInput {
   status: Status;
   rating: number | null;
   position: number;
+}
+
+/** A cached TMDB answer (Release radar). fetchedAt is "YYYY-MM-DD HH:MM:SS" UTC. */
+export interface CacheEntry {
+  key: string;
+  value: string;
+  fetchedAt: string;
+}
+
+export interface RadarMarks {
+  /** Already announced with a notification. */
+  seen: string[];
+  /** Hidden by the user. */
+  dismissed: string[];
 }

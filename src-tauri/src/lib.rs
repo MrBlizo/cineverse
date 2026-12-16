@@ -2,6 +2,7 @@ mod backup;
 mod collections;
 mod db;
 mod library;
+mod radar;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -207,6 +208,33 @@ fn entry_save(
     })
 }
 
+// ── Release radar ──
+
+#[tauri::command]
+fn cache_get(db: State<Db>, prefix: String) -> CmdResult<Vec<radar::CacheEntry>> {
+    db.with(|c| radar::cache_get(c, &prefix))
+}
+
+#[tauri::command]
+fn cache_put(db: State<Db>, entries: Vec<radar::CacheEntry>) -> CmdResult<()> {
+    db.with(|c| radar::cache_put(c, &entries))
+}
+
+#[tauri::command]
+fn radar_marks(db: State<Db>) -> CmdResult<radar::RadarMarks> {
+    db.with(radar::marks)
+}
+
+#[tauri::command]
+fn radar_mark(db: State<Db>, keys: Vec<String>, state: String) -> CmdResult<()> {
+    db.with_raw(|c| radar::mark(c, &keys, &state))
+}
+
+#[tauri::command]
+fn radar_undismiss(db: State<Db>, keys: Vec<String>) -> CmdResult<()> {
+    db.with(|c| radar::undismiss(c, &keys))
+}
+
 // ── 0.7.0: remove + undo, replace a wrong match, lists, CSV export ──
 
 #[tauri::command]
@@ -404,6 +432,11 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            cache_get,
+            cache_put,
+            radar_marks,
+            radar_mark,
+            radar_undismiss,
             library_remove,
             library_restore,
             title_replace,

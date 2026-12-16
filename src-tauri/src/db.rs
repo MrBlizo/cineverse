@@ -137,6 +137,20 @@ CREATE TABLE title_people_synced (
     title_id  INTEGER PRIMARY KEY REFERENCES titles(id) ON DELETE CASCADE,
     synced_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+"#, r#"
+-- v4: Release radar. A small cache of TMDB answers (title franchise info,
+-- collections, studio releases) so scans stay quick, and what the user has
+-- already been told about or dismissed.
+CREATE TABLE kv_cache (
+    key        TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE TABLE radar_marks (
+    key   TEXT PRIMARY KEY,
+    state TEXT NOT NULL CHECK (state IN ('seen', 'dismissed')),
+    at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
 "#];
 
 pub fn open(path: &Path) -> rusqlite::Result<Connection> {
